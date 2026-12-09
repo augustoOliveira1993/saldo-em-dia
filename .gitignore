@@ -9,6 +9,10 @@ coverage/
 .env.*
 !.env.example
 apps/api/src/generated/prisma/
+prisma/sqlite/*.db
+prisma/sqlite/*.db-shm
+prisma/sqlite/*.db-wal
+prisma/sqlite/*.db-journal
 apps/web/next-env.d.ts
 playwright-report/
 test-results/

@@ -12,7 +12,9 @@ const environmentSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
     AUTH_MODE: z.enum(["demo", "oidc"]).default("demo"),
-    DATABASE_URL: z.string().min(1),
+    DATABASE_PROVIDER: z.enum(["postgresql", "sqlite"]).default("postgresql"),
+    DATABASE_URL: z.string().min(1).optional(),
+    SQLITE_DATABASE_URL: z.string().min(1).optional(),
     API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     WEB_ORIGIN: z.string().url().default("http://localhost:3000"),
     DEMO_USER_ID: z.string().min(1).default("demo-user"),
@@ -35,6 +37,23 @@ const environmentSchema = z
     OTEL_SERVICE_NAME: z.string().min(1).default("saldo-em-dia-api"),
   })
   .superRefine((environment, context) => {
+    if (environment.DATABASE_PROVIDER === "postgresql" && !environment.DATABASE_URL) {
+      context.addIssue({
+        code: "custom",
+        path: ["DATABASE_URL"],
+        message: "DATABASE_URL é obrigatória quando DATABASE_PROVIDER=postgresql.",
+      });
+    }
+    if (
+      environment.DATABASE_PROVIDER === "sqlite" &&
+      !environment.SQLITE_DATABASE_URL?.startsWith("file:")
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["SQLITE_DATABASE_URL"],
+        message: "Defina SQLITE_DATABASE_URL com o caminho file: do banco SQLite.",
+      });
+    }
     if (environment.NODE_ENV === "production" && environment.AUTH_MODE !== "oidc") {
       context.addIssue({
         code: "custom",

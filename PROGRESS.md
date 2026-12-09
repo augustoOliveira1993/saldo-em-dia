@@ -125,3 +125,11 @@ Validar o fluxo com um provedor OIDC real, ensaiar deploy/rollback e restauraç�
 - A seleção já era armazenada na query `month`, mas links internos descartavam a query e retornavam à competência atual.
 - Adicionei `workspaceHref` e passei o mês atual da tela nos links do shell, dashboard, consolidado, histórico, importação e configurações, inclusive ao trocar de espaço.
 - `git diff --check` passou. Testes automatizados e typecheck não foram executados.
+
+## SQLite local com PostgreSQL preservado — 2026-12-09
+
+- Adicionei seleção de provedor em `DATABASE_PROVIDER`, usando `PrismaBetterSqlite3` para SQLite e mantendo `PrismaPg` para PostgreSQL. Cada provedor tem schema e migrations próprios.
+- Configurei o `.env` local para `sqlite`, em `prisma/sqlite/saldo.db`. A migration inicial foi criada e aplicada. O seed também aceita os dois provedores, mas não foi executado para não inserir valores demonstrativos.
+- O PostgreSQL persistente foi mantido e `prisma migrate status` confirmou o schema atualizado. As tabelas de domínio estavam vazias na inspeção, então não havia registros para copiar; o histórico da planilha ainda precisa ser importado pela interface.
+- Verificações: `pnpm --filter @saldo/api prisma:migrate:dev` informou schema em sincronia; `pnpm --filter @saldo/api prisma:generate` gerou o cliente SQLite; consulta focada via Prisma conectou ao arquivo SQLite (`accounts=0`); `prisma migrate status` com a configuração PostgreSQL confirmou as 3 migrations aplicadas.
+- Build, lint e testes não foram executados.

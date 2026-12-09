@@ -1041,6 +1041,15 @@ export class PrismaFinanceRepository implements FinanceRepository {
   }
 
   private async lockWorkspace(tx: Prisma.TransactionClient, workspaceId: string): Promise<void> {
+    if (this.prisma.databaseProvider === "sqlite") {
+      const workspace = await tx.financialWorkspace.findUnique({
+        where: { id: workspaceId },
+        select: { id: true },
+      });
+      if (!workspace) throw new NotFoundException("Espaço financeiro não encontrado.");
+      return;
+    }
+
     const result = await tx.$queryRawUnsafe<Array<{ id: string }>>(
       'SELECT "id" FROM "financial_workspaces" WHERE "id" = $1 FOR UPDATE',
       workspaceId,

@@ -1,18 +1,33 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
+import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../apps/api/src/generated/prisma/client.js";
 
 const rootDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 dotenv.config({ path: path.resolve(rootDirectory, ".env") });
 
-const connectionString = process.env.DATABASE_URL;
-if (!connectionString) throw new Error("DATABASE_URL não foi configurada.");
+const databaseProvider = process.env.DATABASE_PROVIDER ?? "postgresql";
+if (databaseProvider !== "postgresql" && databaseProvider !== "sqlite") {
+  throw new Error("DATABASE_PROVIDER deve ser postgresql ou sqlite.");
+}
 
-const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString, max: 3, connectionTimeoutMillis: 5_000 }),
-});
+const connectionString =
+  databaseProvider === "sqlite" ? process.env.SQLITE_DATABASE_URL : process.env.DATABASE_URL;
+if (!connectionString) {
+  throw new Error(
+    databaseProvider === "sqlite"
+      ? "SQLITE_DATABASE_URL não foi configurada."
+      : "DATABASE_URL não foi configurada.",
+  );
+}
+
+const adapter =
+  databaseProvider === "sqlite"
+    ? new PrismaBetterSqlite3({ url: resolveSqliteUrl(connectionString) })
+    : new PrismaPg({ connectionString, max: 3, connectionTimeoutMillis: 5_000 });
+const prisma = new PrismaClient({ adapter });
 
 function todayInSaoPaulo(): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -23,6 +38,12 @@ function todayInSaoPaulo(): string {
   }).formatToParts(new Date());
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "";
   return part("year") + "-" + part("month") + "-" + part("day");
+}
+
+function resolveSqliteUrl(value: string): string {
+  if (!value.startsWith("file:")) throw new Error("SQLITE_DATABASE_URL deve começar com file:.");
+  // The better-sqlite3 adapter strips `file:` and passes the remainder to the native driver.
+  return `file:${path.resolve(rootDirectory, "prisma", value.slice("file:".length))}`;
 }
 
 function dateFor(competence: string, day: number): Date {

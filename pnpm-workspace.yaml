@@ -7,6 +7,7 @@ allowBuilds:
   '@prisma/client': true
   '@prisma/engines': true
   '@scarf/scarf': false
+  better-sqlite3: true
   cpu-features: false
   esbuild: true
   prisma: true
