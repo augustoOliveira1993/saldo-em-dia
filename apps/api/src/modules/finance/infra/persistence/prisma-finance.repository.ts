@@ -291,51 +291,90 @@ export class PrismaFinanceRepository implements FinanceRepository {
     actor: ActorIdentity,
     requestId: string,
   ): Promise<{ created: number }> {
-    const created = await this.prisma.$transaction(async (tx) => {
-      await this.lockWorkspace(tx, workspaceId);
-      await this.assertMonthOpen(tx, workspaceId, competence);
-      const [sources, rules] = await Promise.all([
-        tx.incomeSource.findMany({ where: { workspaceId, active: true } }),
-        tx.expenseRule.findMany({ where: { workspaceId, active: true } }),
-      ]);
-      const incomeResult = await tx.monthlyOccurrence.createMany({
-        data: sources.map((source) => ({
-          workspaceId,
-          kind: OccurrenceKind.INCOME,
-          competence,
-          description: source.name,
-          category: source.category,
-          expectedCents: source.expectedCents,
-          expectedDate: dateOnlyToUtc(dayForCompetence(competence, source.expectedDay)),
-          incomeSourceId: source.id,
-          recurring: true,
-        })),
-        skipDuplicates: true,
-      });
-      const expenseResult = await tx.monthlyOccurrence.createMany({
-        data: rules.map((rule) => ({
-          workspaceId,
-          kind: OccurrenceKind.EXPENSE,
-          competence,
-          description: rule.name,
-          category: rule.category,
-          expectedCents: rule.expectedCents,
-          expectedDate: dateOnlyToUtc(dayForCompetence(competence, rule.dueDay)),
-          expenseRuleId: rule.id,
-          fundingType: rule.fundingType,
-          fundingSourceId: rule.fundingSourceId,
-          recurring: true,
-        })),
-        skipDuplicates: true,
-      });
-      const count = incomeResult.count + expenseResult.count;
-      if (count > 0) {
-        await this.audit(tx, workspaceId, actor.id, "month.generated", competence, requestId, {
-          created: count,
-        });
-      }
-      return count;
-    });
+    const created = await this.withSerializationRetry(() =>
+      this.prisma.$transaction(async (tx) => {
+        await this.lockWorkspace(tx, workspaceId);
+        await this.assertMonthOpen(tx, workspaceId, competence);
+        const [sources, rules] = await Promise.all([
+          tx.incomeSource.findMany({ where: { workspaceId, active: true } }),
+          tx.expenseRule.findMany({ where: { workspaceId, active: true } }),
+        ]);
+        const [existingIncomeOccurrences, existingExpenseOccurrences] = await Promise.all([
+          sources.length > 0
+            ? tx.monthlyOccurrence.findMany({
+                where: {
+                  workspaceId,
+                  competence,
+                  incomeSourceId: { in: sources.map((source) => source.id) },
+                },
+                select: { incomeSourceId: true },
+              })
+            : [],
+          rules.length > 0
+            ? tx.monthlyOccurrence.findMany({
+                where: {
+                  workspaceId,
+                  competence,
+                  expenseRuleId: { in: rules.map((rule) => rule.id) },
+                },
+                select: { expenseRuleId: true },
+              })
+            : [],
+        ]);
+        const existingIncomeSourceIds = new Set(
+          existingIncomeOccurrences.map((occurrence) => occurrence.incomeSourceId),
+        );
+        const existingExpenseRuleIds = new Set(
+          existingExpenseOccurrences.map((occurrence) => occurrence.expenseRuleId),
+        );
+        const missingSources = sources.filter((source) => !existingIncomeSourceIds.has(source.id));
+        const missingRules = rules.filter((rule) => !existingExpenseRuleIds.has(rule.id));
+
+        let count = 0;
+        if (missingSources.length > 0) {
+          count += (
+            await tx.monthlyOccurrence.createMany({
+              data: missingSources.map((source) => ({
+                workspaceId,
+                kind: OccurrenceKind.INCOME,
+                competence,
+                description: source.name,
+                category: source.category,
+                expectedCents: source.expectedCents,
+                expectedDate: dateOnlyToUtc(dayForCompetence(competence, source.expectedDay)),
+                incomeSourceId: source.id,
+                recurring: true,
+              })),
+            })
+          ).count;
+        }
+        if (missingRules.length > 0) {
+          count += (
+            await tx.monthlyOccurrence.createMany({
+              data: missingRules.map((rule) => ({
+                workspaceId,
+                kind: OccurrenceKind.EXPENSE,
+                competence,
+                description: rule.name,
+                category: rule.category,
+                expectedCents: rule.expectedCents,
+                expectedDate: dateOnlyToUtc(dayForCompetence(competence, rule.dueDay)),
+                expenseRuleId: rule.id,
+                fundingType: rule.fundingType,
+                fundingSourceId: rule.fundingSourceId,
+                recurring: true,
+              })),
+            })
+          ).count;
+        }
+        if (count > 0) {
+          await this.audit(tx, workspaceId, actor.id, "month.generated", competence, requestId, {
+            created: count,
+          });
+        }
+        return count;
+      }),
+    );
     return { created };
   }
 

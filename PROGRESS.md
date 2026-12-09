@@ -133,3 +133,4 @@ Validar o fluxo com um provedor OIDC real, ensaiar deploy/rollback e restauraç�
 - O PostgreSQL persistente foi mantido e `prisma migrate status` confirmou o schema atualizado. As tabelas de domínio estavam vazias na inspeção, então não havia registros para copiar; o histórico da planilha ainda precisa ser importado pela interface.
 - Verificações: `pnpm --filter @saldo/api prisma:migrate:dev` informou schema em sincronia; `pnpm --filter @saldo/api prisma:generate` gerou o cliente SQLite; consulta focada via Prisma conectou ao arquivo SQLite (`accounts=0`); `prisma migrate status` com a configuração PostgreSQL confirmou as 3 migrations aplicadas.
 - Build, lint e testes não foram executados.
+- No primeiro start da API, o cliente SQLite revelou que `createMany.skipDuplicates` não é suportado. A geração mensal agora consulta as chaves únicas já existentes antes de inserir, mantendo a operação idempotente sem essa opção; typecheck não foi executado nesta correção.
