@@ -75,13 +75,21 @@ export default async function LoginPage({
             </p>
           </div>
           <p className="mt-7 text-center text-xs text-muted-foreground">
-            Precisa criar um espaço?{" "}
+            Primeiro acesso?{" "}
             {demo ? (
-              <Link className="font-medium text-primary underline-offset-4 hover:underline" href="/api/auth/login">
+              <Link
+                className="font-medium text-primary underline-offset-4 hover:underline"
+                href="/api/auth/login"
+              >
                 Abrir demonstração
               </Link>
             ) : (
-              <span>Converse com o administrador do seu espaço.</span>
+              <Link
+                className="font-medium text-primary underline-offset-4 hover:underline"
+                href="/api/auth/login"
+              >
+                Criar uma conta
+              </Link>
             )}
           </p>
         </div>

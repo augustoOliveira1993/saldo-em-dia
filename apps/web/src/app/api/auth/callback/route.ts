@@ -28,6 +28,8 @@ export async function GET(request: NextRequest) {
       throw new Error("Token sem identidade.");
     }
     session.accessToken = tokens.access_token;
+    if (tokens.id_token) session.idToken = tokens.id_token;
+    else delete session.idToken;
     session.expiresAt = Date.now() + (tokens.expires_in ?? 3600) * 1000;
     session.subject = claims.sub;
     if (typeof claims.name === "string") session.name = claims.name;

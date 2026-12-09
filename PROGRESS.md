@@ -10,7 +10,7 @@ As três referências fornecidas foram preservadas em `artifacts/`: plano do pro
 
 - Monorepo pnpm/Turborepo com contratos, cliente HTTP e configurações compartilhados.
 - API NestJS/Fastify com validação, Problem Details, OpenAPI, logs estruturados e health checks.
-- Autenticação demo local, configuração OIDC e sessão BFF; autorização e isolamento de dados por workspace.
+- Autenticação OIDC com Keycloak local, sessão BFF e autorização/isolamento por workspace; modo demo mantido para demonstrações locais.
 - Saldo de abertura, receitas, despesas recorrentes e avulsas, geração mensal idempotente e consulta por competência.
 - Resumo financeiro calculado no backend, movimentações parciais/totais, idempotência, proteção contra excesso concorrente, estorno e histórico auditável.
 - Fechamento mensal com confirmação de pendências, transporte de saldo e reabertura com motivo.
@@ -102,7 +102,8 @@ O PostgreSQL instalado localmente foi usado com bancos temporários exclusivos p
 
 ## Limites conhecidos
 
-- A jornada validada usa autenticação demo. A integração OIDC está configurável no código, mas depende de credenciais e validação com um provedor externo.
+- A configuração local confirmou descoberta OIDC, cadastro habilitado e redirecionamento com PKCE. Ainda falta percorrer o cadastro e o primeiro login com uma pessoa real no navegador.
+- O Keycloak local usa modo de desenvolvimento, HTTP e sem SMTP. Antes de produção, configure HTTPS, domínio estável, modo de produção, SMTP e segredos gerenciados.
 - O workflow de CI está configurado, mas ainda não foi executado em um serviço remoto.
 - Deploy, rollback, backup/restauração e monitoramento de produção ainda precisam ser ensaiados antes de disponibilizar o sistema publicamente.
 - Convites familiares, notificações, anexos, CSV, cartões e integração bancária estão fora do MVP.
@@ -118,7 +119,7 @@ O `README.md` foi atualizado com as funcionalidades e comandos reproduzíveis. E
 
 ## Próximos passos antes de produção
 
-Validar o fluxo com um provedor OIDC real, ensaiar deploy/rollback e restauração de backup, e revisar a operação no ambiente de hospedagem escolhido.
+Criar a primeira conta pela tela de login e concluir o onboarding; antes de produção, ensaiar deploy/rollback e restauração de backup e revisar a operação no ambiente de hospedagem escolhido.
 
 ## Persistência da competência selecionada — 2026-12-09
 
@@ -134,3 +135,11 @@ Validar o fluxo com um provedor OIDC real, ensaiar deploy/rollback e restauraç�
 - Verificações: `pnpm --filter @saldo/api prisma:migrate:dev` informou schema em sincronia; `pnpm --filter @saldo/api prisma:generate` gerou o cliente SQLite; consulta focada via Prisma conectou ao arquivo SQLite (`accounts=0`); `prisma migrate status` com a configuração PostgreSQL confirmou as 3 migrations aplicadas.
 - Build, lint e testes não foram executados.
 - No primeiro start da API, o cliente SQLite revelou que `createMany.skipDuplicates` não é suportado. A geração mensal agora consulta as chaves únicas já existentes antes de inserir, mantendo a operação idempotente sem essa opção; typecheck não foi executado nesta correção.
+
+## SSO local com Keycloak — 2026-12-09
+
+- Adicionei Keycloak e PostgreSQL de identidade isolado ao Compose, scripts `infra:auth:*`, realm com autorregistro, client confidencial, PKCE S256, claims `profile`/`email` e audience `saldo-api`. O `.env` local recebeu segredos aleatórios e não é versionado.
+- Liguei o link de cadastro ao fluxo hospedado do Keycloak, removi `prompt=select_account` para reutilizar a sessão SSO e implementei logout OIDC com retorno à tela de login.
+- A descoberta OIDC permite HTTP somente para issuer loopback em desenvolvimento; produção mantém HTTPS obrigatório.
+- Verificações focadas: `docker compose config --quiet`, JSON do realm, discovery/JWKS/end-session, cadastro e client settings via Admin API, correspondência do segredo/callback e rota `/api/auth/login` chegando ao formulário Keycloak com link de cadastro e PKCE S256. A API exige bearer token (401 sem autenticação). `pnpm dev` reiniciado com `AUTH_MODE=oidc`; compilação watch do cliente e da API sem erros.
+- Não foi criada nenhuma conta e não foi executado o fluxo completo de cadastro com credenciais de uma pessoa. Testes, build, lint e typecheck globais não foram executados.

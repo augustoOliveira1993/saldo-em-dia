@@ -75,8 +75,23 @@ export function AppShell({
   const monthList = monthOptions();
 
   async function logout() {
-    await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
+    const response = await fetch("/api/auth/logout", {
+      method: "POST",
+      credentials: "same-origin",
+    });
+    const payload: unknown = await response.json().catch(() => null);
+    const redirectTo =
+      typeof payload === "object" &&
+      payload !== null &&
+      "redirectTo" in payload &&
+      typeof payload.redirectTo === "string"
+        ? payload.redirectTo
+        : undefined;
     queryClient.clear();
+    if (redirectTo) {
+      window.location.assign(redirectTo);
+      return;
+    }
     router.replace("/login");
     router.refresh();
   }

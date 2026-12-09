@@ -32,7 +32,6 @@ export async function GET(request: NextRequest) {
     };
     if (process.env.OIDC_RESOURCE) parameters.resource = process.env.OIDC_RESOURCE;
     const authorizationUrl = oidc.buildAuthorizationUrl(config, parameters);
-    authorizationUrl.searchParams.set("prompt", "select_account");
     return NextResponse.redirect(authorizationUrl);
   } catch {
     return NextResponse.json(

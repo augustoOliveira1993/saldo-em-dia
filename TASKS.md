@@ -25,3 +25,4 @@
 | T021 | Importar histórico de julho a novembro de 2026 da planilha doméstica      | T019,T020   | Implementado; carga real depende do saldo de abertura informado        |
 | T022 | Preservar competência selecionada ao navegar entre telas e espaços        | T020        | Implementado; links internos carregam `?month=`                         |
 | T023 | Alternar entre SQLite local e PostgreSQL preservado                        | T005        | Implementado; migrations separadas, SQLite inicializado e geração mensal compatível |
+| T024 | Configurar cadastro OIDC central e SSO do monorepo                         | T007        | Implementado com Keycloak; formulário de cadastro, PKCE, audience e redirecionamento verificados |

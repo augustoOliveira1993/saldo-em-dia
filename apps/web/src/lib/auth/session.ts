@@ -4,6 +4,7 @@ import { getIronSession, type SessionOptions } from "iron-session";
 
 export interface OidcSessionData {
   accessToken?: string;
+  idToken?: string;
   expiresAt?: number;
   subject?: string;
   name?: string;
@@ -42,7 +43,18 @@ export async function getOidcConfiguration() {
   if (!issuer || !clientId || !clientSecret) {
     throw new Error("Configure OIDC_ISSUER, OIDC_CLIENT_ID e OIDC_CLIENT_SECRET.");
   }
+  const issuerUrl = new URL(issuer);
   const oidc = await import("openid-client");
-  const config = await oidc.discovery(new URL(issuer), clientId, clientSecret);
+  const isLocalDevelopmentIssuer =
+    process.env.NODE_ENV !== "production" &&
+    issuerUrl.protocol === "http:" &&
+    ["localhost", "127.0.0.1", "[::1]"].includes(issuerUrl.hostname);
+  const config = await oidc.discovery(
+    issuerUrl,
+    clientId,
+    clientSecret,
+    undefined,
+    isLocalDevelopmentIssuer ? { execute: [oidc.allowInsecureRequests] } : undefined,
+  );
   return { oidc, config };
 }
