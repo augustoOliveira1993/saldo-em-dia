@@ -1,4 +1,4 @@
-import { getSession } from "@saldo/auth/session";
+import { getOidcTransactionSession } from "@saldo/auth/session";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
@@ -77,7 +77,7 @@ export async function startAuthorization(request: NextRequest, prompt?: "login" 
 
   try {
     const { oidc, config } = await getOidcConfiguration();
-    const session = await getSession();
+    const session = await getOidcTransactionSession();
     const codeVerifier = oidc.randomPKCECodeVerifier();
     const codeChallenge = await oidc.calculatePKCECodeChallenge(codeVerifier);
     const state = oidc.randomState();

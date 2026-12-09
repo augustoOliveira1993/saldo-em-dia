@@ -1,41 +1,63 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-import { getSession } from "@saldo/auth/session";
+import { getOidcTransactionSession, getSession } from "@saldo/auth/session";
 import { getOidcConfiguration, resolveReturnTo } from "@/lib/oidc";
 
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
   const canonicalOrigin = process.env.AUTH_ORIGIN ?? request.nextUrl.origin;
-  const session = await getSession();
-  if (!session.codeVerifier || !session.state || !session.nonce) {
-    session.destroy();
+  const transaction = await getOidcTransactionSession();
+  if (!transaction.codeVerifier || !transaction.state || !transaction.nonce) {
+    console.error(
+      `[auth] OIDC callback session incomplete ${JSON.stringify({
+        transactionCookiePresent: request.cookies.has("saldo.oidc"),
+        codeVerifierPresent: Boolean(transaction.codeVerifier),
+        statePresent: Boolean(transaction.state),
+        noncePresent: Boolean(transaction.nonce),
+      })}`,
+    );
+    transaction.destroy();
     return NextResponse.redirect(new URL("/login?erro=sessao", canonicalOrigin));
   }
 
+  let failureStage = "discovery";
   try {
     const { oidc, config } = await getOidcConfiguration();
-    const callbackUrl = new URL(request.url);
+    failureStage = "parse_incoming_callback";
+    const incomingCallbackUrl = new URL(request.url);
+    failureStage = "parse_configured_callback";
     const configuredCallback = new URL(
       process.env.OIDC_REDIRECT_URI ?? new URL("/api/auth/callback", canonicalOrigin).toString(),
     );
-    callbackUrl.origin = configuredCallback.origin;
+    failureStage = "validate_callback_path";
+    if (incomingCallbackUrl.pathname !== configuredCallback.pathname) {
+      throw new Error("O caminho do callback não corresponde ao URI OIDC configurado.");
+    }
+    failureStage = "build_callback_url";
+    const callbackUrl = new URL(
+      `${configuredCallback.pathname}${incomingCallbackUrl.search}`,
+      configuredCallback.origin,
+    );
+    failureStage = "code_exchange";
     const tokens = await oidc.authorizationCodeGrant(
       config,
       callbackUrl,
       {
-        pkceCodeVerifier: session.codeVerifier,
-        expectedState: session.state,
-        expectedNonce: session.nonce,
+        pkceCodeVerifier: transaction.codeVerifier,
+        expectedState: transaction.state,
+        expectedNonce: transaction.nonce,
       },
       process.env.OIDC_RESOURCE ? { resource: process.env.OIDC_RESOURCE } : undefined,
     );
+    failureStage = "claims_validation";
     const claims = tokens.claims();
     if (!tokens.access_token || !claims || typeof claims.sub !== "string") {
       throw new Error("Token sem identidade.");
     }
 
-    const returnTo = resolveReturnTo(session.returnTo);
+    const returnTo = resolveReturnTo(transaction.returnTo);
+    const session = await getSession();
     session.accessToken = tokens.access_token;
     if (tokens.id_token) session.idToken = tokens.id_token;
     else delete session.idToken;
@@ -45,14 +67,45 @@ export async function GET(request: NextRequest) {
     else delete session.name;
     if (typeof claims.email === "string") session.email = claims.email;
     else delete session.email;
-    delete session.codeVerifier;
-    delete session.state;
-    delete session.nonce;
-    delete session.returnTo;
+    failureStage = "session_save";
     await session.save();
+    transaction.destroy();
     return NextResponse.redirect(returnTo);
-  } catch {
-    session.destroy();
+  } catch (error) {
+    const errorName =
+      error instanceof Error && /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(error.name)
+        ? error.name
+        : "UnknownError";
+    const protocolError =
+      typeof error === "object" &&
+      error !== null &&
+      "error" in error &&
+      typeof error.error === "string" &&
+      /^[A-Za-z0-9._-]{1,64}$/.test(error.error)
+        ? error.error
+        : undefined;
+    const safeMessage =
+      error instanceof TypeError &&
+      [
+        "discovery",
+        "parse_incoming_callback",
+        "parse_configured_callback",
+        "build_callback_url",
+      ].includes(failureStage)
+        ? error.message
+            .replace(/https?:\/\/[^\s?]+\?[^\s]+/g, "URL?[redacted]")
+            .replace(/([?&][^=\s]+)=([^&\s]+)/g, "$1=[redacted]")
+            .slice(0, 160)
+        : undefined;
+    console.error(
+      `[auth] OIDC callback failed ${JSON.stringify({
+        stage: failureStage,
+        errorName,
+        ...(protocolError ? { protocolError } : {}),
+        ...(safeMessage ? { safeMessage } : {}),
+      })}`,
+    );
+    transaction.destroy();
     return NextResponse.redirect(new URL("/login?erro=oidc", canonicalOrigin));
   }
 }

@@ -159,3 +159,10 @@ Criar a primeira conta pela tela de login e concluir o onboarding; antes de prod
 - A porta 3002 já estava ocupada por outro projeto; `apps/auth` usa 3003.
 - Verificações focadas: `pnpm install` passou; build do pacote `@saldo/auth` ocorreu via Turbo; web redireciona para auth (307), portal retorna 200 com cadastro e login redireciona ao Keycloak com PKCE/client/callback corretos. A rota de cadastro usa `prompt=create` e abre diretamente o formulário de registro; o login comum mantém o formulário de entrada. Logout CORS retorna 200/preflight 204 e API retorna 401 sem bearer. A compilação watch da API e cliente passou.
 - Não foi criado usuário nem percorrido o callback com credenciais reais. Testes, build e lint globais não foram executados.
+
+## Diagnóstico do acesso central — 2026-12-09
+
+- A conta informada existe no realm, está habilitada e não está bloqueada; a verificação de e-mail não é exigida pela configuração local.
+- Corrigi a leitura da transação OIDC no callback e reconstruí a URL de retorno a partir da origem configurada. Os dados PKCE agora usam o cookie temporário `saldo.oidc`, isolado da sessão compartilhada entre aplicações.
+- Verificações focadas: build de `@saldo/auth`, typecheck de `@saldo/auth-app` e rodada HTTP iniciando login, retornando o cookie transacional e chegando ao code exchange com código deliberadamente inválido (o callback não reportou mais sessão ausente). `git diff --check` passou.
+- O login completo com a conta ainda precisa ser confirmado em um fluxo novo do navegador; a tela `erro=sessao` aberta é de uma tentativa anterior. Não executei testes globais.
