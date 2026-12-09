@@ -1,0 +1,16 @@
+{
+  "name": "@saldo/eslint-config",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./index.mjs",
+  "exports": {
+    ".": "./index.mjs"
+  },
+  "dependencies": {
+    "eslint-config-next": "16.5.1"
+  },
+  "devDependencies": {
+    "eslint": "10.16.0"
+  }
+}

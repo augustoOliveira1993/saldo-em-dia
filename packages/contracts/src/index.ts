@@ -1,0 +1,114 @@
+import { z } from "zod";
+
+export const moneySchema = z.string().regex(/^-?\d{1,14}\.\d{2}$/, "Use um valor decimal com duas casas.");
+export const competenceSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+export const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+export const workspaceRoleSchema = z.enum(["OWNER", "EDITOR", "VIEWER"]);
+export const occurrenceKindSchema = z.enum(["INCOME", "EXPENSE"]);
+export const occurrenceStatusSchema = z.enum(["PLANNED", "PARTIAL", "SETTLED", "CANCELLED"]);
+export const movementKindSchema = z.enum(["SETTLEMENT", "REVERSAL"]);
+
+export const workspaceSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  currency: z.literal("BRL"),
+  timezone: z.string(),
+  role: workspaceRoleSchema,
+});
+
+export const sessionSchema = z.object({
+  actor: z.object({
+    id: z.string(),
+    name: z.string().nullable(),
+    email: z.string().nullable(),
+  }),
+  workspaces: z.array(workspaceSchema),
+  demoMode: z.boolean(),
+});
+
+export const occurrenceSchema = z.object({
+  id: z.string(),
+  workspaceId: z.string(),
+  kind: occurrenceKindSchema,
+  competence: competenceSchema,
+  description: z.string(),
+  category: z.string().nullable(),
+  expectedAmount: moneySchema.nullable(),
+  expectedDate: dateSchema,
+  settledAmount: moneySchema,
+  remainingAmount: moneySchema.nullable(),
+  status: occurrenceStatusSchema,
+  recurring: z.boolean(),
+  version: z.number().int().positive(),
+});
+
+export const movementSchema = z.object({
+  id: z.string(),
+  occurrenceId: z.string(),
+  description: z.string(),
+  kind: movementKindSchema,
+  signedAmount: moneySchema,
+  settledOn: dateSchema,
+  method: z.string().nullable(),
+  note: z.string().nullable(),
+  reason: z.string().nullable(),
+  reversed: z.boolean(),
+  createdAt: z.string().datetime(),
+});
+
+export const monthSummarySchema = z.object({
+  workspaceId: z.string(),
+  competence: competenceSchema,
+  openingBalance: moneySchema,
+  received: moneySchema,
+  paid: moneySchema,
+  availableNow: moneySchema,
+  toReceive: moneySchema,
+  toPay: moneySchema,
+  projectedBalance: moneySchema,
+  budgetIncome: moneySchema,
+  budgetExpenses: moneySchema,
+  budgetBalance: moneySchema,
+  openOccurrences: z.number().int().nonnegative(),
+  incompleteOccurrences: z.number().int().nonnegative(),
+  asOf: dateSchema,
+  monthStatus: z.enum(["OPEN", "CLOSED"]),
+});
+
+export const pageInfoSchema = z.object({
+  nextCursor: z.string().nullable(),
+  hasNextPage: z.boolean(),
+});
+
+export const occurrenceListSchema = z.object({
+  items: z.array(occurrenceSchema),
+  pageInfo: pageInfoSchema,
+});
+
+export const movementListSchema = z.object({
+  items: z.array(movementSchema),
+  pageInfo: pageInfoSchema,
+});
+
+export const apiProblemSchema = z.object({
+  type: z.string(),
+  title: z.string(),
+  status: z.number().int(),
+  detail: z.string(),
+  instance: z.string(),
+  code: z.string(),
+  requestId: z.string(),
+  errors: z.record(z.string(), z.array(z.string())).optional(),
+});
+
+export type Money = z.infer<typeof moneySchema>;
+export type Workspace = z.infer<typeof workspaceSchema>;
+export type OccurrenceKind = z.infer<typeof occurrenceKindSchema>;
+export type Session = z.infer<typeof sessionSchema>;
+export type Occurrence = z.infer<typeof occurrenceSchema>;
+export type Movement = z.infer<typeof movementSchema>;
+export type MonthSummary = z.infer<typeof monthSummarySchema>;
+export type OccurrenceList = z.infer<typeof occurrenceListSchema>;
+export type MovementList = z.infer<typeof movementListSchema>;
+export type ApiProblem = z.infer<typeof apiProblemSchema>;

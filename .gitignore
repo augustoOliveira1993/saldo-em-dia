@@ -1,0 +1,16 @@
+node_modules/
+.turbo/
+.pnpm-store/
+.next/
+dist/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+apps/api/src/generated/prisma/
+apps/web/next-env.d.ts
+playwright-report/
+test-results/
+.DS_Store
+Thumbs.db

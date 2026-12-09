@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: saldo
+      POSTGRES_USER: saldo
+      POSTGRES_PASSWORD: saldo_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - saldo-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U saldo -d saldo"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  saldo-postgres:

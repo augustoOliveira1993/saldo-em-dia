@@ -1,0 +1,212 @@
+generator client {
+  provider        = "prisma-client"
+  output          = "../apps/api/src/generated/prisma"
+  moduleFormat    = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum WorkspaceRole {
+  OWNER
+  EDITOR
+  VIEWER
+}
+
+enum OccurrenceKind {
+  INCOME
+  EXPENSE
+}
+
+enum MovementKind {
+  SETTLEMENT
+  REVERSAL
+}
+
+enum MonthCloseStatus {
+  OPEN
+  CLOSED
+}
+
+model Account {
+  id          String       @id @default(cuid())
+  issuer      String
+  subject     String
+  email       String?
+  displayName String?
+  createdAt   DateTime     @default(now())
+  memberships Membership[]
+
+  @@unique([issuer, subject])
+  @@map("accounts")
+}
+
+model FinancialWorkspace {
+  id              String          @id @default(cuid())
+  name            String
+  currency        String          @default("BRL") @db.Char(3)
+  timezone        String          @default("America/Sao_Paulo")
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  memberships     Membership[]
+  openingBalance  OpeningBalance?
+  incomeSources   IncomeSource[]
+  expenseRules    ExpenseRule[]
+  occurrences     MonthlyOccurrence[]
+  movements       CashMovement[]
+  monthCloses     MonthClose[]
+  auditEvents     AuditEvent[]
+
+  @@map("financial_workspaces")
+}
+
+model Membership {
+  id          String            @id @default(cuid())
+  workspaceId String
+  accountId   String
+  role        WorkspaceRole     @default(OWNER)
+  createdAt   DateTime          @default(now())
+  workspace   FinancialWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  account     Account           @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@unique([workspaceId, accountId])
+  @@index([accountId])
+  @@map("memberships")
+}
+
+model OpeningBalance {
+  id          String             @id @default(cuid())
+  workspaceId String             @unique
+  amountCents BigInt
+  startDate   DateTime           @db.Date
+  createdAt   DateTime           @default(now())
+  workspace   FinancialWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+
+  @@map("opening_balances")
+}
+
+model IncomeSource {
+  id               String             @id @default(cuid())
+  workspaceId      String
+  name             String
+  expectedCents    BigInt
+  expectedDay      Int
+  category         String             @default("Salário")
+  active           Boolean            @default(true)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  workspace        FinancialWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  occurrences      MonthlyOccurrence[]
+
+  @@index([workspaceId, active])
+  @@map("income_sources")
+}
+
+model ExpenseRule {
+  id              String             @id @default(cuid())
+  workspaceId     String
+  name            String
+  category        String
+  expectedCents   BigInt
+  dueDay          Int
+  active          Boolean            @default(true)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  workspace       FinancialWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  occurrences     MonthlyOccurrence[]
+
+  @@index([workspaceId, active])
+  @@map("expense_rules")
+}
+
+model MonthlyOccurrence {
+  id                String             @id @default(cuid())
+  workspaceId       String
+  kind              OccurrenceKind
+  competence        String             @db.Char(7)
+  description       String
+  category          String?
+  expectedCents     BigInt?
+  expectedDate      DateTime           @db.Date
+  incomeSourceId    String?
+  expenseRuleId     String?
+  recurring         Boolean            @default(false)
+  cancelledAt       DateTime?
+  version           Int                @default(1)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  workspace         FinancialWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  incomeSource      IncomeSource?      @relation(fields: [incomeSourceId], references: [id], onDelete: Restrict)
+  expenseRule       ExpenseRule?       @relation(fields: [expenseRuleId], references: [id], onDelete: Restrict)
+  movements         CashMovement[]
+
+  @@unique([incomeSourceId, competence])
+  @@unique([expenseRuleId, competence])
+  @@index([workspaceId, competence, kind, expectedDate])
+  @@index([workspaceId, expectedDate])
+  @@map("monthly_occurrences")
+}
+
+model CashMovement {
+  id                 String             @id @default(cuid())
+  workspaceId        String
+  occurrenceId       String
+  signedAmountCents  BigInt
+  settledOn          DateTime           @db.Date
+  kind               MovementKind       @default(SETTLEMENT)
+  method             String?
+  note               String?
+  reason             String?
+  idempotencyKey     String
+  requestHash        String
+  reversalOfId       String?            @unique
+  actorId            String
+  createdAt          DateTime           @default(now())
+  workspace          FinancialWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  occurrence         MonthlyOccurrence  @relation(fields: [occurrenceId], references: [id], onDelete: Restrict)
+  reversalOf         CashMovement?      @relation("MovementReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversedBy         CashMovement?      @relation("MovementReversal")
+
+  @@unique([workspaceId, idempotencyKey])
+  @@index([workspaceId, settledOn])
+  @@index([occurrenceId, settledOn])
+  @@map("cash_movements")
+}
+
+model MonthClose {
+  id                    String             @id @default(cuid())
+  workspaceId           String
+  competence            String             @db.Char(7)
+  status                MonthCloseStatus   @default(OPEN)
+  realizedClosingCents  BigInt?
+  revision              Int                @default(0)
+  closedAt              DateTime?
+  closedBy              String?
+  reopenedAt            DateTime?
+  reopenedBy            String?
+  reopenReason          String?
+  updatedAt             DateTime           @updatedAt
+  workspace             FinancialWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+
+  @@unique([workspaceId, competence])
+  @@map("month_closes")
+}
+
+model AuditEvent {
+  id          String             @id @default(cuid())
+  workspaceId String
+  actorId     String
+  action      String
+  resourceId  String
+  requestId   String
+  outcome     String             @default("success")
+  details     Json?
+  createdAt   DateTime           @default(now())
+  workspace   FinancialWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+
+  @@index([workspaceId, createdAt])
+  @@index([requestId])
+  @@map("audit_events")
+}

@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: saldo
+          POSTGRES_USER: saldo
+          POSTGRES_PASSWORD: saldo_dev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U saldo -d saldo"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      CI: true
+      NODE_ENV: development
+      AUTH_MODE: demo
+      DATABASE_URL: postgresql://saldo:saldo_dev@localhost:5432/saldo?schema=public
+      DIRECT_URL: postgresql://saldo:saldo_dev@localhost:5432/saldo?schema=public
+      API_ORIGIN: http://127.0.0.1:4000
+      WEB_ORIGIN: http://127.0.0.1:3000
+      SESSION_PASSWORD: ci-session-secret-please-change-0000000000000000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.23.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.21.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+      - run: pnpm db:deploy
+      - run: pnpm db:seed
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm check:boundaries
+      - run: pnpm test:unit
+      - run: pnpm test:functional
+      - run: pnpm contract:check
+      - run: pnpm build
+      - run: pnpm --filter @saldo/web exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
