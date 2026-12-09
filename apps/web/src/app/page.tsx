@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import type { Session } from "@saldo/contracts";
-import { getSession } from "@/lib/auth/session";
+import { getSession } from "@saldo/auth/session";
 
 export const dynamic = "force-dynamic";
 

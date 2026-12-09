@@ -54,8 +54,8 @@ services:
       KC_HTTP_ENABLED: "true"
       KC_HEALTH_ENABLED: "true"
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?Configure OIDC_CLIENT_SECRET in .env}
-      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-http://localhost:3000/api/auth/callback}
-      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
+      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-http://localhost:3003/api/auth/callback}
+      AUTH_ORIGIN: ${AUTH_ORIGIN:-http://localhost:3003}
     ports:
       - "127.0.0.1:8080:8080"
     volumes:

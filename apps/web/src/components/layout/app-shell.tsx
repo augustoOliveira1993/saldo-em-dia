@@ -75,25 +75,33 @@ export function AppShell({
   const monthList = monthOptions();
 
   async function logout() {
-    const response = await fetch("/api/auth/logout", {
-      method: "POST",
-      credentials: "same-origin",
-    });
-    const payload: unknown = await response.json().catch(() => null);
-    const redirectTo =
-      typeof payload === "object" &&
-      payload !== null &&
-      "redirectTo" in payload &&
-      typeof payload.redirectTo === "string"
-        ? payload.redirectTo
-        : undefined;
     queryClient.clear();
-    if (redirectTo) {
-      window.location.assign(redirectTo);
+    if ((process.env.NEXT_PUBLIC_AUTH_MODE ?? "demo") === "demo") {
+      router.replace("/login");
+      router.refresh();
       return;
     }
-    router.replace("/login");
-    router.refresh();
+
+    const authOrigin = process.env.NEXT_PUBLIC_AUTH_ORIGIN ?? "http://localhost:3003";
+    const loginUrl = new URL("/login", authOrigin);
+    loginUrl.searchParams.set("returnTo", window.location.origin);
+    try {
+      const response = await fetch(new URL("/api/auth/logout", authOrigin), {
+        method: "POST",
+        credentials: "include",
+      });
+      const payload: unknown = await response.json().catch(() => null);
+      const redirectTo =
+        typeof payload === "object" &&
+        payload !== null &&
+        "redirectTo" in payload &&
+        typeof payload.redirectTo === "string"
+          ? payload.redirectTo
+          : undefined;
+      window.location.assign(redirectTo ?? loginUrl.toString());
+    } catch {
+      window.location.assign(loginUrl.toString());
+    }
   }
 
   function navigationLinks(mobile = false) {

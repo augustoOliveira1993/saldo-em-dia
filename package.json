@@ -24,6 +24,7 @@
     "infra:auth:up": "docker compose up -d identity-db keycloak",
     "infra:auth:down": "docker compose stop keycloak identity-db",
     "infra:auth:logs": "docker compose logs -f keycloak",
+    "dev:auth": "pnpm --filter @saldo/auth-app dev",
     "db:generate": "pnpm --filter @saldo/api prisma:generate",
     "db:migrate": "pnpm --filter @saldo/api prisma:migrate:dev",
     "db:deploy": "pnpm --filter @saldo/api prisma:migrate:deploy",

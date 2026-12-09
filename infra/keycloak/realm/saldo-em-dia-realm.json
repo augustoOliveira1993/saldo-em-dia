@@ -22,8 +22,8 @@
   "defaultLocale": "pt-BR",
   "clients": [
     {
-      "clientId": "saldo-web",
-      "name": "Saldo em Dia Web",
+      "clientId": "saldo-auth",
+      "name": "Saldo em Dia Auth",
       "enabled": true,
       "protocol": "openid-connect",
       "clientAuthenticatorType": "client-secret",
@@ -34,11 +34,11 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
       "redirectUris": ["${OIDC_REDIRECT_URI}"],
-      "webOrigins": ["${WEB_ORIGIN}"],
+      "webOrigins": ["${AUTH_ORIGIN}"],
       "defaultClientScopes": ["profile", "email", "saldo-api-audience"],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "${WEB_ORIGIN}/login"
+        "post.logout.redirect.uris": "${AUTH_ORIGIN}/login"
       }
     }
   ],

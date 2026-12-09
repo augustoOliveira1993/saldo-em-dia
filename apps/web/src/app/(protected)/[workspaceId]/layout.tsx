@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/layout/app-shell";
 import { AppProviders } from "@/providers/app-providers";
-import { getSession } from "@/lib/auth/session";
+import { getSession } from "@saldo/auth/session";
 
 export const dynamic = "force-dynamic";
 

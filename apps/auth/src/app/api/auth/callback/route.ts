@@ -1,22 +1,23 @@
-import type { NextRequest} from "next/server";
+import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-import { getOidcConfiguration, getSession } from "@/lib/auth/session";
+import { getSession } from "@saldo/auth/session";
+import { getOidcConfiguration, resolveReturnTo } from "@/lib/oidc";
 
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
-  const webOrigin = process.env.WEB_ORIGIN ?? request.nextUrl.origin;
+  const canonicalOrigin = process.env.AUTH_ORIGIN ?? request.nextUrl.origin;
   const session = await getSession();
   if (!session.codeVerifier || !session.state || !session.nonce) {
     session.destroy();
-    return NextResponse.redirect(new URL("/login?erro=sessao", webOrigin));
+    return NextResponse.redirect(new URL("/login?erro=sessao", canonicalOrigin));
   }
 
   try {
     const { oidc, config } = await getOidcConfiguration();
     const callbackUrl = new URL(request.url);
     const configuredCallback = new URL(
-      process.env.OIDC_REDIRECT_URI ?? new URL("/api/auth/callback", webOrigin).toString(),
+      process.env.OIDC_REDIRECT_URI ?? new URL("/api/auth/callback", canonicalOrigin).toString(),
     );
     callbackUrl.origin = configuredCallback.origin;
     const tokens = await oidc.authorizationCodeGrant(
@@ -33,6 +34,8 @@ export async function GET(request: NextRequest) {
     if (!tokens.access_token || !claims || typeof claims.sub !== "string") {
       throw new Error("Token sem identidade.");
     }
+
+    const returnTo = resolveReturnTo(session.returnTo);
     session.accessToken = tokens.access_token;
     if (tokens.id_token) session.idToken = tokens.id_token;
     else delete session.idToken;
@@ -45,10 +48,11 @@ export async function GET(request: NextRequest) {
     delete session.codeVerifier;
     delete session.state;
     delete session.nonce;
+    delete session.returnTo;
     await session.save();
-    return NextResponse.redirect(new URL("/", webOrigin));
+    return NextResponse.redirect(returnTo);
   } catch {
     session.destroy();
-    return NextResponse.redirect(new URL("/login?erro=oidc", webOrigin));
+    return NextResponse.redirect(new URL("/login?erro=oidc", canonicalOrigin));
   }
 }

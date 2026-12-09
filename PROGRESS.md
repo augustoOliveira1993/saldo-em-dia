@@ -150,3 +150,12 @@ Criar a primeira conta pela tela de login e concluir o onboarding; antes de prod
 - O dev server web agora escuta em `localhost`. O callback usa a origem registrada em `OIDC_REDIRECT_URI` para trocar o código e `WEB_ORIGIN` para redirecionar, mantendo a sessão consistente mesmo quando chega um host interno.
 - O Next ignora logs de requisição em `/api/auth/callback` durante o desenvolvimento para não registrar os parâmetros transitórios `code` e `state`.
 - Verificações focadas: login redireciona para o realm com PKCE, formulário Keycloak retorna 200 com cadastro visível, callback sem sessão retorna para `localhost`, tela de erro retorna 200 e as portas web/API estão ativas. Compilação watch da API e do cliente sem erros; testes globais não executados.
+
+## Aplicação central de autenticação — 2026-12-09
+
+- Extraí login, cadastro, callback e logout para a aplicação independente `apps/auth` na porta local 3003. `apps/web` redireciona para ela e lê a mesma sessão cifrada por meio do pacote `@saldo/auth`; as rotas OIDC foram removidas de `apps/web`.
+- O Keycloak usa o client central `saldo-auth`, com PKCE, escopos de perfil/e-mail e audience da API. O client anterior `saldo-web` foi mantido para rollback; não criei usuários.
+- Configurei allowlist de retorno e CORS de logout por origem. O cookie é compartilhado entre portas no host `localhost`; em produção com subdomínios, `SESSION_COOKIE_DOMAIN` e `SESSION_PASSWORD` precisam ser configurados apenas para aplicações confiáveis.
+- A porta 3002 já estava ocupada por outro projeto; `apps/auth` usa 3003.
+- Verificações focadas: `pnpm install` passou; build do pacote `@saldo/auth` ocorreu via Turbo; web redireciona para auth (307), portal retorna 200 com cadastro e login redireciona ao Keycloak com PKCE/client/callback corretos. A rota de cadastro usa `prompt=create` e abre diretamente o formulário de registro; o login comum mantém o formulário de entrada. Logout CORS retorna 200/preflight 204 e API retorna 401 sem bearer. A compilação watch da API e cliente passou.
+- Não foi criado usuário nem percorrido o callback com credenciais reais. Testes, build e lint globais não foram executados.

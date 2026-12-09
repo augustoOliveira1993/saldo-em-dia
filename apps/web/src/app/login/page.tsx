@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ArrowRight, CheckCircle2, ShieldCheck } from "lucide-react";
 
 export default async function LoginPage({
@@ -9,6 +10,14 @@ export default async function LoginPage({
   const params = await searchParams;
   const demo = (process.env.AUTH_MODE ?? "demo") === "demo" && process.env.NODE_ENV !== "production";
   const hasError = Boolean(params.erro);
+  const demoHref = `/${encodeURIComponent(process.env.DEMO_WORKSPACE_ID ?? "demo")}/dashboard`;
+  if (!demo) {
+    const authOrigin = process.env.AUTH_ORIGIN ?? "http://localhost:3003";
+    const returnTo = new URL("/", process.env.WEB_ORIGIN ?? "http://localhost:3000").toString();
+    const query = new URLSearchParams({ returnTo });
+    if (params.erro) query.set("erro", params.erro);
+    redirect(`${new URL("/login", authOrigin).toString()}?${query.toString()}`);
+  }
 
   return (
     <main className="grid min-h-screen bg-background lg:grid-cols-[1fr_440px]">
@@ -60,7 +69,7 @@ export default async function LoginPage({
           ) : null}
 
           <a
-            href="/api/auth/login"
+            href={demo ? demoHref : "/login"}
             className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-white transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             {demo ? "Entrar na demonstração" : "Continuar com sua conta"}
@@ -79,14 +88,14 @@ export default async function LoginPage({
             {demo ? (
               <Link
                 className="font-medium text-primary underline-offset-4 hover:underline"
-                href="/api/auth/login"
+                href={demoHref}
               >
                 Abrir demonstração
               </Link>
             ) : (
               <Link
                 className="font-medium text-primary underline-offset-4 hover:underline"
-                href="/api/auth/login"
+                href={demoHref}
               >
                 Criar uma conta
               </Link>

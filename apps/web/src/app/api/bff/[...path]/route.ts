@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth/session";
+import { getSession } from "@saldo/auth/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
