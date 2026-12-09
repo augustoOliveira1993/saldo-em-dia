@@ -1,0 +1,906 @@
+import { createHash } from "node:crypto";
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import type {
+  MovementList,
+  MonthSummary,
+  Occurrence,
+  OccurrenceList,
+  Session,
+} from "@saldo/contracts";
+import type { CashMovement, PrismaClient } from "../../../../generated/prisma/client.js";
+import {
+  MonthCloseStatus,
+  MovementKind,
+  OccurrenceKind,
+  Prisma,
+} from "../../../../generated/prisma/client.js";
+import type { ActorIdentity } from "../../../../platform/auth/actor.js";
+import type { AppEnvironment } from "../../../../platform/config/config.module.js";
+import { PrismaService } from "../../../../platform/database/prisma.service.js";
+import {
+  dateInTimezone,
+  dateOnlyToUtc,
+  dayForCompetence,
+  monthEnd,
+  monthStart,
+  addMonths,
+  centsToMoney,
+  parseMoneyToCents,
+} from "../../domain/money.js";
+import {
+  residualCentsFor,
+  serializeOccurrence,
+  type OccurrenceWithMovements,
+} from "../../domain/occurrence.js";
+import type { FinanceRepository } from "../../application/finance-repository.port.js";
+import type {
+  CreateExpenseRuleDto,
+  CreateOccurrenceDto,
+  CreateSourceDto,
+  CreateWorkspaceDto,
+  OccurrenceQueryDto,
+  SettleOccurrenceDto,
+  UpdateOccurrenceDto,
+} from "../http/finance.dto.js";
+
+type FinanceClient = PrismaClient | Prisma.TransactionClient;
+
+@Injectable()
+export class PrismaFinanceRepository implements FinanceRepository {
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(ConfigService) private readonly config: ConfigService<AppEnvironment, true>,
+  ) {}
+
+  async getSession(actor: ActorIdentity): Promise<Session> {
+    const memberships = await this.prisma.membership.findMany({
+      where: { accountId: actor.id },
+      include: { workspace: true },
+      orderBy: { createdAt: "asc" },
+    });
+    return {
+      actor: { id: actor.id, name: actor.name, email: actor.email },
+      workspaces: memberships.map((membership) => ({
+        id: membership.workspace.id,
+        name: membership.workspace.name,
+        currency: "BRL",
+        timezone: membership.workspace.timezone,
+        role: membership.role,
+      })),
+      demoMode: this.config.get("AUTH_MODE", { infer: true }) === "demo",
+    };
+  }
+
+  async createWorkspace(
+    actor: ActorIdentity,
+    input: CreateWorkspaceDto,
+    requestId: string,
+  ): Promise<{ id: string; name: string }> {
+    const startDate = input.startDate ?? dateInTimezone(new Date(), "America/Sao_Paulo");
+    return this.prisma.$transaction(async (tx) => {
+      const workspace = await tx.financialWorkspace.create({
+        data: {
+          name: input.name.trim(),
+          memberships: { create: { accountId: actor.id, role: "OWNER" } },
+          openingBalance: {
+            create: {
+              amountCents: this.moneyCents(input.openingBalance),
+              startDate: dateOnlyToUtc(startDate),
+            },
+          },
+        },
+        select: { id: true, name: true },
+      });
+      await this.audit(tx, workspace.id, actor.id, "workspace.created", workspace.id, requestId);
+      return workspace;
+    });
+  }
+
+  async getSummary(workspaceId: string, competence: string): Promise<MonthSummary> {
+    return this.calculateSummary(this.prisma, workspaceId, competence);
+  }
+
+  async generateMonth(
+    workspaceId: string,
+    competence: string,
+    actor: ActorIdentity,
+    requestId: string,
+  ): Promise<{ created: number }> {
+    const created = await this.prisma.$transaction(async (tx) => {
+      await this.lockWorkspace(tx, workspaceId);
+      await this.assertMonthOpen(tx, workspaceId, competence);
+      const [sources, rules] = await Promise.all([
+        tx.incomeSource.findMany({ where: { workspaceId, active: true } }),
+        tx.expenseRule.findMany({ where: { workspaceId, active: true } }),
+      ]);
+      const incomeResult = await tx.monthlyOccurrence.createMany({
+        data: sources.map((source) => ({
+          workspaceId,
+          kind: OccurrenceKind.INCOME,
+          competence,
+          description: source.name,
+          category: source.category,
+          expectedCents: source.expectedCents,
+          expectedDate: dateOnlyToUtc(dayForCompetence(competence, source.expectedDay)),
+          incomeSourceId: source.id,
+          recurring: true,
+        })),
+        skipDuplicates: true,
+      });
+      const expenseResult = await tx.monthlyOccurrence.createMany({
+        data: rules.map((rule) => ({
+          workspaceId,
+          kind: OccurrenceKind.EXPENSE,
+          competence,
+          description: rule.name,
+          category: rule.category,
+          expectedCents: rule.expectedCents,
+          expectedDate: dateOnlyToUtc(dayForCompetence(competence, rule.dueDay)),
+          expenseRuleId: rule.id,
+          recurring: true,
+        })),
+        skipDuplicates: true,
+      });
+      const count = incomeResult.count + expenseResult.count;
+      if (count > 0) {
+        await this.audit(tx, workspaceId, actor.id, "month.generated", competence, requestId, {
+          created: count,
+        });
+      }
+      return count;
+    });
+    return { created };
+  }
+
+  async listOccurrences(workspaceId: string, query: OccurrenceQueryDto): Promise<OccurrenceList> {
+    const limit = Math.min(query.limit ?? 50, 100);
+    const cursorId = query.cursor ? this.decodeCursor(query.cursor) : undefined;
+    const rows = await this.prisma.monthlyOccurrence.findMany({
+      where: {
+        workspaceId,
+        competence: query.month,
+        ...(query.kind ? { kind: query.kind } : {}),
+        ...(query.search ? { description: { contains: query.search, mode: "insensitive" } } : {}),
+      },
+      include: { movements: { orderBy: [{ settledOn: "asc" }, { createdAt: "asc" }] } },
+      orderBy: [{ expectedDate: "asc" }, { id: "asc" }],
+      ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
+      take: limit + 1,
+    });
+    const hasNextPage = rows.length > limit;
+    const page = rows.slice(0, limit);
+    const items = page
+      .map((row) => serializeOccurrence(row as OccurrenceWithMovements))
+      .filter((item) => {
+        if (query.status === "open") return item.status === "PLANNED" || item.status === "PARTIAL";
+        if (query.status === "done") return item.status === "SETTLED";
+        return item.status !== "CANCELLED";
+      });
+    return {
+      items,
+      pageInfo: {
+        nextCursor:
+          hasNextPage && page.length > 0 ? this.encodeCursor(page[page.length - 1]!.id) : null,
+        hasNextPage,
+      },
+    };
+  }
+
+  async createOccurrence(
+    workspaceId: string,
+    input: CreateOccurrenceDto,
+    actor: ActorIdentity,
+    requestId: string,
+  ): Promise<Occurrence> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockWorkspace(tx, workspaceId);
+      await this.assertMonthOpen(tx, workspaceId, input.competence);
+      const row = await tx.monthlyOccurrence.create({
+        data: {
+          workspaceId,
+          kind: input.kind,
+          competence: input.competence,
+          description: input.description.trim(),
+          category: input.category?.trim() || null,
+          expectedCents: this.moneyCents(input.amount),
+          expectedDate: dateOnlyToUtc(input.expectedDate),
+          recurring: false,
+        },
+        include: { movements: true },
+      });
+      await this.audit(tx, workspaceId, actor.id, "occurrence.created", row.id, requestId);
+      return serializeOccurrence(row as OccurrenceWithMovements);
+    });
+  }
+
+  async updateOccurrence(
+    workspaceId: string,
+    occurrenceId: string,
+    input: UpdateOccurrenceDto,
+    actor: ActorIdentity,
+    requestId: string,
+  ): Promise<Occurrence> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockWorkspace(tx, workspaceId);
+      const row = await tx.monthlyOccurrence.findFirst({
+        where: { id: occurrenceId, workspaceId },
+        include: { movements: true },
+      });
+      if (!row) throw new NotFoundException("Lançamento não encontrado.");
+      await this.assertMonthOpen(tx, workspaceId, row.competence);
+      if (row.movements.length > 0) {
+        throw new ConflictException(
+          "Estorne ou conclua os movimentos antes de ajustar o planejamento.",
+        );
+      }
+      if (row.version !== input.version)
+        throw new ConflictException("Este lançamento foi alterado. Atualize os dados.");
+      if (input.expectedDate && input.expectedDate.slice(0, 7) !== row.competence) {
+        throw new BadRequestException(
+          "A data prevista deve permanecer na competência do lançamento.",
+        );
+      }
+
+      const changed = await tx.monthlyOccurrence.updateMany({
+        where: { id: occurrenceId, workspaceId, version: input.version },
+        data: {
+          ...(input.amount ? { expectedCents: this.moneyCents(input.amount) } : {}),
+          ...(input.expectedDate ? { expectedDate: dateOnlyToUtc(input.expectedDate) } : {}),
+          ...(input.description ? { description: input.description.trim() } : {}),
+          version: { increment: 1 },
+        },
+      });
+      if (changed.count !== 1)
+        throw new ConflictException("Este lançamento foi alterado. Atualize os dados.");
+      const updated = await tx.monthlyOccurrence.findUniqueOrThrow({
+        where: { id: occurrenceId },
+        include: { movements: true },
+      });
+      await this.audit(tx, workspaceId, actor.id, "occurrence.updated", occurrenceId, requestId);
+      return serializeOccurrence(updated as OccurrenceWithMovements);
+    });
+  }
+
+  async listRules(workspaceId: string) {
+    const [incomes, expenses] = await Promise.all([
+      this.prisma.incomeSource.findMany({ where: { workspaceId }, orderBy: { createdAt: "asc" } }),
+      this.prisma.expenseRule.findMany({ where: { workspaceId }, orderBy: { dueDay: "asc" } }),
+    ]);
+    return {
+      incomes: incomes.map((item) => ({
+        id: item.id,
+        name: item.name,
+        amount: centsToMoney(item.expectedCents),
+        expectedDay: item.expectedDay,
+        category: item.category,
+        active: item.active,
+      })),
+      expenses: expenses.map((item) => ({
+        id: item.id,
+        name: item.name,
+        amount: centsToMoney(item.expectedCents),
+        dueDay: item.dueDay,
+        category: item.category,
+        active: item.active,
+      })),
+    };
+  }
+
+  async createSource(
+    workspaceId: string,
+    input: CreateSourceDto,
+    actor: ActorIdentity,
+    requestId: string,
+  ): Promise<Occurrence> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockWorkspace(tx, workspaceId);
+      await this.assertMonthOpen(tx, workspaceId, input.competence);
+      const source = await tx.incomeSource.create({
+        data: {
+          workspaceId,
+          name: input.name.trim(),
+          expectedCents: this.moneyCents(input.amount),
+          expectedDay: input.expectedDay,
+          category: input.category?.trim() || "Salário",
+        },
+      });
+      const occurrence = await tx.monthlyOccurrence.create({
+        data: {
+          workspaceId,
+          kind: OccurrenceKind.INCOME,
+          competence: input.competence,
+          description: source.name,
+          category: source.category,
+          expectedCents: source.expectedCents,
+          expectedDate: dateOnlyToUtc(dayForCompetence(input.competence, source.expectedDay)),
+          incomeSourceId: source.id,
+          recurring: true,
+        },
+        include: { movements: true },
+      });
+      await this.audit(tx, workspaceId, actor.id, "income-source.created", source.id, requestId);
+      return serializeOccurrence(occurrence as OccurrenceWithMovements);
+    });
+  }
+
+  async createExpenseRule(
+    workspaceId: string,
+    input: CreateExpenseRuleDto,
+    actor: ActorIdentity,
+    requestId: string,
+  ): Promise<Occurrence> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockWorkspace(tx, workspaceId);
+      await this.assertMonthOpen(tx, workspaceId, input.competence);
+      const rule = await tx.expenseRule.create({
+        data: {
+          workspaceId,
+          name: input.name.trim(),
+          category: input.category.trim(),
+          expectedCents: this.moneyCents(input.amount),
+          dueDay: input.dueDay,
+        },
+      });
+      const occurrence = await tx.monthlyOccurrence.create({
+        data: {
+          workspaceId,
+          kind: OccurrenceKind.EXPENSE,
+          competence: input.competence,
+          description: rule.name,
+          category: rule.category,
+          expectedCents: rule.expectedCents,
+          expectedDate: dateOnlyToUtc(dayForCompetence(input.competence, rule.dueDay)),
+          expenseRuleId: rule.id,
+          recurring: true,
+        },
+        include: { movements: true },
+      });
+      await this.audit(tx, workspaceId, actor.id, "expense-rule.created", rule.id, requestId);
+      return serializeOccurrence(occurrence as OccurrenceWithMovements);
+    });
+  }
+
+  async settle(
+    workspaceId: string,
+    occurrenceId: string,
+    input: SettleOccurrenceDto,
+    idempotencyKey: string,
+    actor: ActorIdentity,
+    requestId: string,
+  ) {
+    const amountCents = this.moneyCents(input.amount);
+    const settledOn = dateOnlyToUtc(input.settledOn);
+    const requestHash = this.hash(
+      JSON.stringify({
+        operation: "settlement",
+        occurrenceId,
+        amount: input.amount,
+        settledOn: input.settledOn,
+        method: input.method ?? null,
+        note: input.note ?? null,
+      }),
+    );
+
+    return this.withSerializationRetry(() =>
+      this.prisma.$transaction(
+        async (tx) => {
+          await this.lockWorkspace(tx, workspaceId);
+          const existing = await tx.cashMovement.findUnique({
+            where: { workspaceId_idempotencyKey: { workspaceId, idempotencyKey } },
+            include: { occurrence: true, reversedBy: true },
+          });
+          if (existing) {
+            if (existing.requestHash !== requestHash) {
+              throw new ConflictException(
+                "Esta chave Idempotency-Key já foi usada com outro conteúdo.",
+              );
+            }
+            return this.serializeMovement(existing);
+          }
+
+          const occurrence = await tx.monthlyOccurrence.findFirst({
+            where: { id: occurrenceId, workspaceId },
+            include: { movements: true, workspace: true },
+          });
+          if (!occurrence) throw new NotFoundException("Lançamento não encontrado.");
+          if (occurrence.cancelledAt) throw new ConflictException("Este lançamento foi cancelado.");
+          await this.assertMonthOpen(tx, workspaceId, occurrence.competence);
+          if (occurrence.expectedCents === null) {
+            throw new ConflictException(
+              "Defina um valor esperado antes de registrar a liquidação.",
+            );
+          }
+          if (input.settledOn > dateInTimezone(new Date(), occurrence.workspace.timezone)) {
+            throw new BadRequestException("Movimentações com data futura não são permitidas.");
+          }
+          const residual = residualCentsFor(occurrence as OccurrenceWithMovements);
+          if (residual === null || amountCents > residual) {
+            throw new ConflictException(
+              "O valor excede o residual. Atualize o lançamento e tente novamente.",
+            );
+          }
+
+          const signedAmountCents =
+            occurrence.kind === OccurrenceKind.INCOME ? amountCents : -amountCents;
+          const movement = await tx.cashMovement.create({
+            data: {
+              workspaceId,
+              occurrenceId,
+              signedAmountCents,
+              settledOn,
+              method: input.method?.trim() || null,
+              note: input.note?.trim() || null,
+              idempotencyKey,
+              requestHash,
+              actorId: actor.id,
+            },
+            include: { occurrence: true, reversedBy: true },
+          });
+          await this.audit(
+            tx,
+            workspaceId,
+            actor.id,
+            "settlement.recorded",
+            movement.id,
+            requestId,
+            {
+              kind: occurrence.kind,
+            },
+          );
+          return this.serializeMovement(movement);
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      ),
+    );
+  }
+
+  async listMovements(
+    workspaceId: string,
+    query: { month?: string; occurrenceId?: string; limit: number; cursor?: string },
+  ): Promise<MovementList> {
+    const limit = Math.min(query.limit ?? 50, 100);
+    const cursorId = query.cursor ? this.decodeCursor(query.cursor) : undefined;
+    const [start, end] = query.month
+      ? [monthStart(query.month), monthEnd(query.month)]
+      : [undefined, undefined];
+    const rows = await this.prisma.cashMovement.findMany({
+      where: {
+        workspaceId,
+        ...(query.occurrenceId ? { occurrenceId: query.occurrenceId } : {}),
+        ...(start && end ? { settledOn: { gte: start, lte: end } } : {}),
+      },
+      include: { occurrence: true, reversedBy: true },
+      orderBy: [{ settledOn: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+      ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
+      take: limit + 1,
+    });
+    const hasNextPage = rows.length > limit;
+    const page = rows.slice(0, limit);
+    return {
+      items: page.map((row) => this.serializeMovement(row)),
+      pageInfo: {
+        nextCursor:
+          hasNextPage && page.length > 0 ? this.encodeCursor(page[page.length - 1]!.id) : null,
+        hasNextPage,
+      },
+    };
+  }
+
+  async reverse(
+    workspaceId: string,
+    movementId: string,
+    reason: string,
+    idempotencyKey: string,
+    actor: ActorIdentity,
+    requestId: string,
+  ) {
+    const requestHash = this.hash(JSON.stringify({ operation: "reversal", movementId, reason }));
+    return this.prisma.$transaction(
+      async (tx) => {
+        await this.lockWorkspace(tx, workspaceId);
+        const existing = await tx.cashMovement.findUnique({
+          where: { workspaceId_idempotencyKey: { workspaceId, idempotencyKey } },
+          include: { occurrence: true, reversedBy: true },
+        });
+        if (existing) {
+          if (existing.requestHash !== requestHash) {
+            throw new ConflictException(
+              "Esta chave Idempotency-Key já foi usada com outro conteúdo.",
+            );
+          }
+          return this.serializeMovement(existing);
+        }
+
+        const original = await tx.cashMovement.findFirst({
+          where: { id: movementId, workspaceId },
+          include: { occurrence: { include: { workspace: true } }, reversedBy: true },
+        });
+        if (!original) throw new NotFoundException("Movimentação não encontrada.");
+        if (original.kind !== MovementKind.SETTLEMENT) {
+          throw new ConflictException("Somente uma liquidação original pode ser estornada.");
+        }
+        if (original.reversedBy) throw new ConflictException("Esta movimentação já foi estornada.");
+        await this.assertMonthOpen(tx, workspaceId, original.occurrence.competence);
+
+        const reversal = await tx.cashMovement.create({
+          data: {
+            workspaceId,
+            occurrenceId: original.occurrenceId,
+            signedAmountCents: -original.signedAmountCents,
+            settledOn: dateOnlyToUtc(
+              dateInTimezone(new Date(), original.occurrence.workspace.timezone),
+            ),
+            kind: MovementKind.REVERSAL,
+            reason,
+            idempotencyKey,
+            requestHash,
+            reversalOfId: original.id,
+            actorId: actor.id,
+          },
+          include: { occurrence: true, reversedBy: true },
+        });
+        await this.audit(tx, workspaceId, actor.id, "settlement.reversed", original.id, requestId, {
+          reversalId: reversal.id,
+          reason,
+        });
+        return this.serializeMovement(reversal);
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
+  async closeMonth(
+    workspaceId: string,
+    competence: string,
+    confirmPending: boolean,
+    actor: ActorIdentity,
+    requestId: string,
+  ): Promise<{ competence: string; status: "CLOSED"; realizedClosingBalance: string }> {
+    const now = new Date();
+    const currentMonth = dateInTimezone(now, "America/Sao_Paulo").slice(0, 7);
+    if (competence > currentMonth)
+      throw new BadRequestException("Não é possível fechar uma competência futura.");
+
+    return this.prisma.$transaction(
+      async (tx) => {
+        await this.lockWorkspace(tx, workspaceId);
+        const currentClose = await tx.monthClose.findUnique({
+          where: { workspaceId_competence: { workspaceId, competence } },
+        });
+        if (currentClose?.status === MonthCloseStatus.CLOSED) {
+          throw new ConflictException("Esta competência já está fechada.");
+        }
+        const summary = await this.calculateSummary(tx, workspaceId, competence);
+        if (summary.openOccurrences > 0 && !confirmPending) {
+          throw new ConflictException(
+            "Confirme o fechamento sabendo que ainda há lançamentos pendentes.",
+          );
+        }
+        const realizedCents = this.moneyCents(summary.availableNow);
+        await tx.monthClose.upsert({
+          where: { workspaceId_competence: { workspaceId, competence } },
+          create: {
+            workspaceId,
+            competence,
+            status: MonthCloseStatus.CLOSED,
+            realizedClosingCents: realizedCents,
+            revision: 1,
+            closedAt: now,
+            closedBy: actor.id,
+          },
+          update: {
+            status: MonthCloseStatus.CLOSED,
+            realizedClosingCents: realizedCents,
+            revision: { increment: 1 },
+            closedAt: now,
+            closedBy: actor.id,
+            reopenedAt: null,
+            reopenedBy: null,
+            reopenReason: null,
+          },
+        });
+        await this.audit(tx, workspaceId, actor.id, "month.closed", competence, requestId, {
+          pendingConfirmed: confirmPending,
+        });
+        return {
+          competence,
+          status: "CLOSED",
+          realizedClosingBalance: summary.availableNow,
+        };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
+  async reopenMonth(
+    workspaceId: string,
+    competence: string,
+    reason: string,
+    actor: ActorIdentity,
+    requestId: string,
+  ): Promise<{ competence: string; status: "OPEN"; affectedMonths: string[] }> {
+    const now = new Date();
+    return this.prisma.$transaction(
+      async (tx) => {
+        await this.lockWorkspace(tx, workspaceId);
+        const current = await tx.monthClose.findUnique({
+          where: { workspaceId_competence: { workspaceId, competence } },
+        });
+        if (current?.status !== MonthCloseStatus.CLOSED) {
+          throw new ConflictException("Esta competência não está fechada.");
+        }
+        const affected = await tx.monthClose.findMany({
+          where: {
+            workspaceId,
+            competence: { gte: competence },
+            status: MonthCloseStatus.CLOSED,
+          },
+          orderBy: { competence: "asc" },
+          select: { competence: true },
+        });
+        await tx.monthClose.updateMany({
+          where: {
+            workspaceId,
+            competence: { gte: competence },
+            status: MonthCloseStatus.CLOSED,
+          },
+          data: {
+            status: MonthCloseStatus.OPEN,
+            revision: { increment: 1 },
+            reopenedAt: now,
+            reopenedBy: actor.id,
+            reopenReason: reason,
+          },
+        });
+        await this.audit(tx, workspaceId, actor.id, "month.reopened", competence, requestId, {
+          reason,
+          affectedMonths: affected.map((entry) => entry.competence),
+        });
+        return {
+          competence,
+          status: "OPEN",
+          affectedMonths: affected.map((entry) => entry.competence),
+        };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
+  private async calculateSummary(
+    client: FinanceClient,
+    workspaceId: string,
+    competence: string,
+  ): Promise<MonthSummary> {
+    const workspace = await client.financialWorkspace.findUnique({
+      where: { id: workspaceId },
+      include: { openingBalance: true },
+    });
+    if (!workspace || !workspace.openingBalance)
+      throw new NotFoundException("Espaço financeiro não encontrado.");
+
+    const start = monthStart(competence);
+    const end = monthEnd(competence);
+    const today = dateInTimezone(new Date(), workspace.timezone);
+    const currentCompetence = today.slice(0, 7);
+    const asOf =
+      competence < currentCompetence
+        ? end
+        : competence === currentCompetence
+          ? dateOnlyToUtc(today)
+          : new Date(start.getTime() - 86_400_000);
+    const asOfDate = asOf.toISOString().slice(0, 10);
+
+    const previousClose = await client.monthClose.findFirst({
+      where: {
+        workspaceId,
+        competence: { lt: competence },
+        status: MonthCloseStatus.CLOSED,
+      },
+      orderBy: { competence: "desc" },
+    });
+    const baseAmount = previousClose?.realizedClosingCents ?? workspace.openingBalance.amountCents;
+    const carryStart = previousClose?.competence
+      ? monthStart(addMonths(previousClose.competence, 1))
+      : workspace.openingBalance.startDate;
+    const carryMovements = await client.cashMovement.findMany({
+      where: { workspaceId, settledOn: { gte: carryStart, lt: start } },
+      select: { signedAmountCents: true },
+    });
+    const openingBalanceCents = carryMovements.reduce(
+      (sum, movement) => sum + movement.signedAmountCents,
+      baseAmount,
+    );
+
+    const periodMovements = await client.cashMovement.findMany({
+      where: { workspaceId, settledOn: { gte: start, lte: asOf } },
+      include: { occurrence: { select: { kind: true } } },
+    });
+    const movementNet = periodMovements.reduce(
+      (sum, movement) => sum + movement.signedAmountCents,
+      0n,
+    );
+    const receivedCents = periodMovements.reduce(
+      (sum, movement) =>
+        movement.occurrence.kind === OccurrenceKind.INCOME ? sum + movement.signedAmountCents : sum,
+      0n,
+    );
+    const paidCents = periodMovements.reduce(
+      (sum, movement) =>
+        movement.occurrence.kind === OccurrenceKind.EXPENSE
+          ? sum - movement.signedAmountCents
+          : sum,
+      0n,
+    );
+    const availableNowCents = openingBalanceCents + movementNet;
+
+    const forecastOccurrences = await client.monthlyOccurrence.findMany({
+      where: {
+        workspaceId,
+        competence: { lte: competence },
+        expectedDate: { lte: end },
+        cancelledAt: null,
+      },
+      include: {
+        movements: { where: { settledOn: { lte: asOf } } },
+      },
+      orderBy: [{ expectedDate: "asc" }, { id: "asc" }],
+    });
+    let toReceiveCents = 0n;
+    let toPayCents = 0n;
+    let incompleteOccurrences = 0;
+    let openOccurrences = 0;
+    let budgetIncomeCents = 0n;
+    let budgetExpensesCents = 0n;
+    for (const occurrence of forecastOccurrences as OccurrenceWithMovements[]) {
+      if (occurrence.competence === competence && occurrence.expectedCents !== null) {
+        if (occurrence.kind === OccurrenceKind.INCOME)
+          budgetIncomeCents += occurrence.expectedCents;
+        else budgetExpensesCents += occurrence.expectedCents;
+      }
+      const residual = residualCentsFor(occurrence, asOf);
+      if (residual === null) {
+        incompleteOccurrences += 1;
+        openOccurrences += 1;
+      } else if (residual > 0n) {
+        openOccurrences += 1;
+        if (occurrence.kind === OccurrenceKind.INCOME) toReceiveCents += residual;
+        else toPayCents += residual;
+      }
+    }
+    const close = await client.monthClose.findUnique({
+      where: { workspaceId_competence: { workspaceId, competence } },
+      select: { status: true },
+    });
+
+    return {
+      workspaceId,
+      competence,
+      openingBalance: centsToMoney(openingBalanceCents),
+      received: centsToMoney(receivedCents),
+      paid: centsToMoney(paidCents),
+      availableNow: centsToMoney(availableNowCents),
+      toReceive: centsToMoney(toReceiveCents),
+      toPay: centsToMoney(toPayCents),
+      projectedBalance: centsToMoney(availableNowCents + toReceiveCents - toPayCents),
+      budgetIncome: centsToMoney(budgetIncomeCents),
+      budgetExpenses: centsToMoney(budgetExpensesCents),
+      budgetBalance: centsToMoney(budgetIncomeCents - budgetExpensesCents),
+      openOccurrences,
+      incompleteOccurrences,
+      asOf: asOfDate,
+      monthStatus: close?.status ?? "OPEN",
+    };
+  }
+
+  private async assertMonthOpen(
+    client: FinanceClient,
+    workspaceId: string,
+    competence: string,
+  ): Promise<void> {
+    const close = await client.monthClose.findUnique({
+      where: { workspaceId_competence: { workspaceId, competence } },
+      select: { status: true },
+    });
+    if (close?.status === MonthCloseStatus.CLOSED) {
+      throw new ConflictException(
+        "A competência está fechada. Reabra o mês antes de alterar os dados.",
+      );
+    }
+  }
+
+  private async withSerializationRetry<T>(operation: () => Promise<T>): Promise<T> {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await operation();
+      } catch (error) {
+        const isSerializationFailure =
+          typeof error === "object" && error !== null && "code" in error && error.code === "P2034";
+        if (!isSerializationFailure || attempt >= 2) throw error;
+        await new Promise<void>((resolve) => setTimeout(resolve, 10 * (attempt + 1)));
+      }
+    }
+  }
+
+  private async lockWorkspace(tx: Prisma.TransactionClient, workspaceId: string): Promise<void> {
+    const result = await tx.$queryRawUnsafe<Array<{ id: string }>>(
+      'SELECT "id" FROM "financial_workspaces" WHERE "id" = $1 FOR UPDATE',
+      workspaceId,
+    );
+    if (result.length === 0) throw new NotFoundException("Espaço financeiro não encontrado.");
+  }
+
+  private async audit(
+    tx: Prisma.TransactionClient,
+    workspaceId: string,
+    actorId: string,
+    action: string,
+    resourceId: string,
+    requestId: string,
+    details?: Prisma.InputJsonObject,
+  ): Promise<void> {
+    await tx.auditEvent.create({
+      data: {
+        workspaceId,
+        actorId,
+        action,
+        resourceId,
+        requestId,
+        ...(details ? { details } : {}),
+      },
+    });
+  }
+
+  private serializeMovement(
+    movement: CashMovement & {
+      occurrence: { description: string };
+      reversedBy?: CashMovement | null;
+    },
+  ) {
+    return {
+      id: movement.id,
+      occurrenceId: movement.occurrenceId,
+      description: movement.occurrence.description,
+      kind: movement.kind,
+      signedAmount: centsToMoney(movement.signedAmountCents),
+      settledOn: movement.settledOn.toISOString().slice(0, 10),
+      method: movement.method,
+      note: movement.note,
+      reason: movement.reason,
+      reversed: Boolean(movement.reversedBy),
+      createdAt: movement.createdAt.toISOString(),
+    };
+  }
+
+  private moneyCents(value: string): bigint {
+    try {
+      return parseMoneyToCents(value, true);
+    } catch (error) {
+      throw new BadRequestException(error instanceof Error ? error.message : "Valor inválido.");
+    }
+  }
+
+  private encodeCursor(value: string): string {
+    return Buffer.from(value).toString("base64url");
+  }
+
+  private decodeCursor(value: string): string {
+    try {
+      const decoded = Buffer.from(value, "base64url").toString("utf8");
+      if (!decoded || decoded.length > 100) throw new Error("cursor");
+      return decoded;
+    } catch {
+      throw new BadRequestException("Cursor inválido.");
+    }
+  }
+
+  private hash(value: string): string {
+    return createHash("sha256").update(value).digest("hex");
+  }
+}

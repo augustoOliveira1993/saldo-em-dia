@@ -1,0 +1,94 @@
+import type {
+  MovementList,
+  MonthSummary,
+  Occurrence,
+  OccurrenceList,
+  Session,
+} from "@saldo/contracts";
+import type { ActorIdentity } from "../../../platform/auth/actor.js";
+import type {
+  CreateOccurrenceDto,
+  CreateSourceDto,
+  CreateExpenseRuleDto,
+  CreateWorkspaceDto,
+  OccurrenceQueryDto,
+  UpdateOccurrenceDto,
+  SettleOccurrenceDto,
+} from "../infra/http/finance.dto.js";
+
+export const FINANCE_REPOSITORY = Symbol("FINANCE_REPOSITORY");
+
+export interface FinanceRepository {
+  getSession(actor: ActorIdentity): Promise<Session>;
+  createWorkspace(
+    actor: ActorIdentity,
+    input: CreateWorkspaceDto,
+    requestId: string,
+  ): Promise<{ id: string; name: string }>;
+  getSummary(workspaceId: string, competence: string): Promise<MonthSummary>;
+  generateMonth(workspaceId: string, competence: string, actor: ActorIdentity, requestId: string): Promise<{ created: number }>;
+  listOccurrences(workspaceId: string, query: OccurrenceQueryDto): Promise<OccurrenceList>;
+  createOccurrence(
+    workspaceId: string,
+    input: CreateOccurrenceDto,
+    actor: ActorIdentity,
+    requestId: string,
+  ): Promise<Occurrence>;
+  updateOccurrence(
+    workspaceId: string,
+    occurrenceId: string,
+    input: UpdateOccurrenceDto,
+    actor: ActorIdentity,
+    requestId: string,
+  ): Promise<Occurrence>;
+  listRules(workspaceId: string): Promise<{
+    incomes: Array<{ id: string; name: string; amount: string; expectedDay: number; category: string; active: boolean }>;
+    expenses: Array<{ id: string; name: string; amount: string; dueDay: number; category: string; active: boolean }>;
+  }>;
+  createSource(
+    workspaceId: string,
+    input: CreateSourceDto,
+    actor: ActorIdentity,
+    requestId: string,
+  ): Promise<Occurrence>;
+  createExpenseRule(
+    workspaceId: string,
+    input: CreateExpenseRuleDto,
+    actor: ActorIdentity,
+    requestId: string,
+  ): Promise<Occurrence>;
+  settle(
+    workspaceId: string,
+    occurrenceId: string,
+    input: SettleOccurrenceDto,
+    idempotencyKey: string,
+    actor: ActorIdentity,
+    requestId: string,
+  ): Promise<unknown>;
+  listMovements(
+    workspaceId: string,
+    query: { month?: string; occurrenceId?: string; limit: number; cursor?: string },
+  ): Promise<MovementList>;
+  reverse(
+    workspaceId: string,
+    movementId: string,
+    reason: string,
+    idempotencyKey: string,
+    actor: ActorIdentity,
+    requestId: string,
+  ): Promise<unknown>;
+  closeMonth(
+    workspaceId: string,
+    competence: string,
+    confirmPending: boolean,
+    actor: ActorIdentity,
+    requestId: string,
+  ): Promise<{ competence: string; status: "CLOSED"; realizedClosingBalance: string }>;
+  reopenMonth(
+    workspaceId: string,
+    competence: string,
+    reason: string,
+    actor: ActorIdentity,
+    requestId: string,
+  ): Promise<{ competence: string; status: "OPEN"; affectedMonths: string[] }>;
+}

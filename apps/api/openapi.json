@@ -1,0 +1,939 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/session": {
+      "get": {
+        "operationId": "SessionController_getSession",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Ator autenticado e espaços financeiros acessíveis."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "session and workspaces"
+        ]
+      }
+    },
+    "/api/v1/workspaces": {
+      "post": {
+        "operationId": "SessionController_createWorkspace",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWorkspaceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cria um espaço financeiro com saldo de abertura.",
+        "tags": [
+          "session and workspaces"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/months/{month}/summary": {
+      "get": {
+        "operationId": "FinanceController_summary",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resumo mensal calculado a partir das movimentações válidas."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "financial workspace"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/months/{month}/generate": {
+      "post": {
+        "operationId": "FinanceController_generateMonth",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Gera ocorrências recorrentes sem duplicar a regra na competência.",
+        "tags": [
+          "financial workspace"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/occurrences": {
+      "get": {
+        "operationId": "FinanceController_listOccurrences",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12",
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INCOME",
+                "EXPENSE"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "open",
+                "done"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "aluguel",
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "type": "object"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "financial workspace"
+        ]
+      },
+      "post": {
+        "operationId": "FinanceController_createOccurrence",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOccurrenceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "financial workspace"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/occurrences/{occurrenceId}": {
+      "patch": {
+        "operationId": "FinanceController_updateOccurrence",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "occurrenceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOccurrenceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "financial workspace"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/income-sources": {
+      "get": {
+        "operationId": "FinanceController_listIncomeSources",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "financial workspace"
+        ]
+      },
+      "post": {
+        "operationId": "FinanceController_createIncomeSource",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSourceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "financial workspace"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/expense-rules": {
+      "get": {
+        "operationId": "FinanceController_listExpenseRules",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "financial workspace"
+        ]
+      },
+      "post": {
+        "operationId": "FinanceController_createExpenseRule",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateExpenseRuleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "financial workspace"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/occurrences/{occurrenceId}/settlements": {
+      "post": {
+        "operationId": "FinanceController_settle",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "occurrenceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettleOccurrenceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Registra recebimento ou pagamento manual, parcial ou total.",
+        "tags": [
+          "financial workspace"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/occurrences/{occurrenceId}/movements": {
+      "get": {
+        "operationId": "FinanceController_listOccurrenceMovements",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "occurrenceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "financial workspace"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/movements": {
+      "get": {
+        "operationId": "FinanceController_listMovements",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-12",
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "type": "object"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "financial workspace"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/movements/{movementId}/reversals": {
+      "post": {
+        "operationId": "FinanceController_reverse",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "movementId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReverseMovementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Estorna uma liquidação com motivo, sem apagar o registro original.",
+        "tags": [
+          "financial workspace"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/months/{month}/close": {
+      "post": {
+        "operationId": "FinanceController_closeMonth",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseMonthDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Fecha o mês após confirmar o tratamento das pendências.",
+        "tags": [
+          "financial workspace"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/months/{month}/reopen": {
+      "post": {
+        "operationId": "FinanceController_reopenMonth",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReopenMonthDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reabre o mês e invalida fechamentos posteriores para reconfirmação.",
+        "tags": [
+          "financial workspace"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "Saldo em Dia API",
+    "description": "Contratos REST para workspaces, competências, recorrências e movimentações financeiras.",
+    "version": "1.0.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      }
+    },
+    "schemas": {
+      "CreateWorkspaceDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Meu espaço financeiro"
+          },
+          "openingBalance": {
+            "type": "string",
+            "example": "500.00",
+            "description": "Saldo de abertura em reais, com até duas casas."
+          },
+          "startDate": {
+            "type": "string",
+            "example": "2026-12-01"
+          }
+        },
+        "required": [
+          "name",
+          "openingBalance"
+        ]
+      },
+      "CreateOccurrenceDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "INCOME",
+              "EXPENSE"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "example": "Freelance"
+          },
+          "category": {
+            "type": "string",
+            "example": "Extra"
+          },
+          "amount": {
+            "type": "string",
+            "example": "850.00"
+          },
+          "expectedDate": {
+            "type": "string",
+            "example": "2026-12-20"
+          },
+          "competence": {
+            "type": "string",
+            "example": "2026-12"
+          }
+        },
+        "required": [
+          "kind",
+          "description",
+          "amount",
+          "expectedDate",
+          "competence"
+        ]
+      },
+      "UpdateOccurrenceDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number",
+            "example": 1
+          },
+          "amount": {
+            "type": "string",
+            "example": "1500.00"
+          },
+          "expectedDate": {
+            "type": "string",
+            "example": "2026-12-15"
+          },
+          "description": {
+            "type": "string",
+            "example": "Mercado do mês"
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "CreateSourceDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Salário principal"
+          },
+          "amount": {
+            "type": "string",
+            "example": "4000.00"
+          },
+          "expectedDay": {
+            "type": "number",
+            "example": 5,
+            "minimum": 1,
+            "maximum": 31
+          },
+          "competence": {
+            "type": "string",
+            "example": "2026-12"
+          },
+          "category": {
+            "type": "string",
+            "example": "Salário"
+          }
+        },
+        "required": [
+          "name",
+          "amount",
+          "expectedDay",
+          "competence"
+        ]
+      },
+      "CreateExpenseRuleDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Aluguel"
+          },
+          "category": {
+            "type": "string",
+            "example": "Moradia"
+          },
+          "amount": {
+            "type": "string",
+            "example": "1500.00"
+          },
+          "dueDay": {
+            "type": "number",
+            "example": 6,
+            "minimum": 1,
+            "maximum": 31
+          },
+          "competence": {
+            "type": "string",
+            "example": "2026-12"
+          }
+        },
+        "required": [
+          "name",
+          "category",
+          "amount",
+          "dueDay",
+          "competence"
+        ]
+      },
+      "SettleOccurrenceDto": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "example": "100.00"
+          },
+          "settledOn": {
+            "type": "string",
+            "example": "2026-12-08"
+          },
+          "method": {
+            "type": "string",
+            "example": "Pix"
+          },
+          "note": {
+            "type": "string",
+            "example": "Pagamento manual"
+          }
+        },
+        "required": [
+          "amount",
+          "settledOn"
+        ]
+      },
+      "ReverseMovementDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "Valor registrado na conta incorreta."
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "CloseMonthDto": {
+        "type": "object",
+        "properties": {
+          "confirmPending": {
+            "type": "boolean",
+            "example": true
+          }
+        },
+        "required": [
+          "confirmPending"
+        ]
+      },
+      "ReopenMonthDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "Correção de lançamento em competência anterior."
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      }
+    }
+  }
+}
