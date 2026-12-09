@@ -5,17 +5,23 @@ import { getOidcConfiguration, getSession } from "@/lib/auth/session";
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
+  const webOrigin = process.env.WEB_ORIGIN ?? request.nextUrl.origin;
   const session = await getSession();
   if (!session.codeVerifier || !session.state || !session.nonce) {
     session.destroy();
-    return NextResponse.redirect(new URL("/login?erro=sessao", request.url));
+    return NextResponse.redirect(new URL("/login?erro=sessao", webOrigin));
   }
 
   try {
     const { oidc, config } = await getOidcConfiguration();
+    const callbackUrl = new URL(request.url);
+    const configuredCallback = new URL(
+      process.env.OIDC_REDIRECT_URI ?? new URL("/api/auth/callback", webOrigin).toString(),
+    );
+    callbackUrl.origin = configuredCallback.origin;
     const tokens = await oidc.authorizationCodeGrant(
       config,
-      new URL(request.url),
+      callbackUrl,
       {
         pkceCodeVerifier: session.codeVerifier,
         expectedState: session.state,
@@ -40,9 +46,9 @@ export async function GET(request: NextRequest) {
     delete session.state;
     delete session.nonce;
     await session.save();
-    return NextResponse.redirect(new URL("/", request.url));
+    return NextResponse.redirect(new URL("/", webOrigin));
   } catch {
     session.destroy();
-    return NextResponse.redirect(new URL("/login?erro=oidc", request.url));
+    return NextResponse.redirect(new URL("/login?erro=oidc", webOrigin));
   }
 }

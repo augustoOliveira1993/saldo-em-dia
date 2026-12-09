@@ -5,6 +5,11 @@ import { getOidcConfiguration, getSession } from "@/lib/auth/session";
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
+  const webOrigin = process.env.WEB_ORIGIN;
+  if (webOrigin && request.nextUrl.origin !== new URL(webOrigin).origin) {
+    return NextResponse.redirect(new URL("/api/auth/login", webOrigin));
+  }
+
   const authMode = process.env.AUTH_MODE ?? "demo";
   if (authMode === "demo" && process.env.NODE_ENV !== "production") {
     return NextResponse.redirect(new URL("/demo/dashboard", request.url));

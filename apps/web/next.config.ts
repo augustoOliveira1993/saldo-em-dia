@@ -7,6 +7,11 @@ dotenv.config({ path: resolve(process.cwd(), "../../.env") });
 const nextConfig: NextConfig = {
   output: "standalone",
   allowedDevOrigins: ["127.0.0.1"],
+  logging: {
+    incomingRequests: {
+      ignore: [/\/api\/auth\/callback/],
+    },
+  },
   transpilePackages: ["@saldo/contracts"],
   serverExternalPackages: ["openid-client"],
 };

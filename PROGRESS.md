@@ -143,3 +143,10 @@ Criar a primeira conta pela tela de login e concluir o onboarding; antes de prod
 - A descoberta OIDC permite HTTP somente para issuer loopback em desenvolvimento; produção mantém HTTPS obrigatório.
 - Verificações focadas: `docker compose config --quiet`, JSON do realm, discovery/JWKS/end-session, cadastro e client settings via Admin API, correspondência do segredo/callback e rota `/api/auth/login` chegando ao formulário Keycloak com link de cadastro e PKCE S256. A API exige bearer token (401 sem autenticação). `pnpm dev` reiniciado com `AUTH_MODE=oidc`; compilação watch do cliente e da API sem erros.
 - Não foi criada nenhuma conta e não foi executado o fluxo completo de cadastro com credenciais de uma pessoa. Testes, build, lint e typecheck globais não foram executados.
+
+## Correção de host no callback OIDC — 2026-12-09
+
+- Corrigi o realm para disponibilizar os escopos `profile` e `email` solicitados pelo login, evitando a resposta `invalid_scope` do Keycloak.
+- O dev server web agora escuta em `localhost`. O callback usa a origem registrada em `OIDC_REDIRECT_URI` para trocar o código e `WEB_ORIGIN` para redirecionar, mantendo a sessão consistente mesmo quando chega um host interno.
+- O Next ignora logs de requisição em `/api/auth/callback` durante o desenvolvimento para não registrar os parâmetros transitórios `code` e `state`.
+- Verificações focadas: login redireciona para o realm com PKCE, formulário Keycloak retorna 200 com cadastro visível, callback sem sessão retorna para `localhost`, tela de erro retorna 200 e as portas web/API estão ativas. Compilação watch da API e do cliente sem erros; testes globais não executados.
