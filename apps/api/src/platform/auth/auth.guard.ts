@@ -1,5 +1,11 @@
 import type { CanActivate, ExecutionContext } from "@nestjs/common";
-import { Injectable, Inject, UnauthorizedException } from "@nestjs/common";
+import {
+  Injectable,
+  Inject,
+  InternalServerErrorException,
+  Logger,
+  UnauthorizedException,
+} from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import type { AppEnvironment } from "../config/config.module.js";
@@ -8,6 +14,7 @@ import type { ActorIdentity, RequestWithActor } from "./actor.js";
 
 @Injectable()
 export class AuthGuard implements CanActivate {
+  private readonly logger = new Logger(AuthGuard.name);
   private jwks: ReturnType<typeof createRemoteJWKSet> | undefined;
 
   constructor(
@@ -45,18 +52,31 @@ export class AuthGuard implements CanActivate {
     const audience = this.config.get("OIDC_AUDIENCE", { infer: true });
     if (!issuer || !jwksUri || !audience) throw new UnauthorizedException();
 
+    let payload: Awaited<ReturnType<typeof jwtVerify>>["payload"];
     try {
       this.jwks ??= createRemoteJWKSet(new URL(jwksUri));
-      const { payload } = await jwtVerify(authorization.slice("Bearer ".length), this.jwks, {
+      ({ payload } = await jwtVerify(authorization.slice("Bearer ".length), this.jwks, {
         issuer,
         audience,
         algorithms: ["RS256", "ES256"],
-      });
-      if (typeof payload.sub !== "string" || typeof payload.iss !== "string") {
-        throw new UnauthorizedException("O token não contém uma identidade válida.");
-      }
+      }));
+    } catch (error) {
+      const errorCode = safeErrorCode(error);
+      this.logger.warn(
+        `OIDC token verification failed ${JSON.stringify({
+          errorName: safeErrorName(error),
+          ...(errorCode ? { errorCode } : {}),
+        })}`,
+      );
+      throw new UnauthorizedException("Token inválido ou expirado.");
+    }
 
-      const account = await this.prisma.account.upsert({
+    if (typeof payload.sub !== "string" || typeof payload.iss !== "string") {
+      throw new UnauthorizedException("O token não contém uma identidade válida.");
+    }
+
+    const account = await this.prisma.account
+      .upsert({
         where: { issuer_subject: { issuer: payload.iss, subject: payload.sub } },
         create: {
           issuer: payload.iss,
@@ -78,19 +98,42 @@ export class AuthGuard implements CanActivate {
               : {}),
         },
         select: { id: true, issuer: true, subject: true, email: true, displayName: true },
+      })
+      .catch((error: unknown) => {
+        const errorCode = safeErrorCode(error);
+        this.logger.error(
+          `OIDC account upsert failed ${JSON.stringify({
+            errorName: safeErrorName(error),
+            ...(errorCode ? { errorCode } : {}),
+          })}`,
+        );
+        throw new InternalServerErrorException("Não foi possível preparar a identidade da conta.");
       });
 
-      const actor: ActorIdentity = {
-        id: account.id,
-        issuer: account.issuer,
-        subject: account.subject,
-        email: account.email,
-        name: account.displayName,
-      };
-      request.user = actor;
-      return true;
-    } catch {
-      throw new UnauthorizedException("Token inválido ou expirado.");
-    }
+    const actor: ActorIdentity = {
+      id: account.id,
+      issuer: account.issuer,
+      subject: account.subject,
+      email: account.email,
+      name: account.displayName,
+    };
+    request.user = actor;
+    return true;
   }
+}
+
+function safeErrorName(error: unknown): string {
+  return error instanceof Error && /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(error.name)
+    ? error.name
+    : "UnknownError";
+}
+
+function safeErrorCode(error: unknown): string | undefined {
+  return typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    typeof error.code === "string" &&
+    /^[A-Za-z0-9._-]{1,64}$/.test(error.code)
+    ? error.code
+    : undefined;
 }

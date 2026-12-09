@@ -35,7 +35,7 @@
       "serviceAccountsEnabled": false,
       "redirectUris": ["${OIDC_REDIRECT_URI}"],
       "webOrigins": ["${AUTH_ORIGIN}"],
-      "defaultClientScopes": ["profile", "email", "saldo-api-audience"],
+      "defaultClientScopes": ["basic", "profile", "email", "saldo-api-audience"],
       "attributes": {
         "pkce.code.challenge.method": "S256",
         "post.logout.redirect.uris": "${AUTH_ORIGIN}/login"
@@ -43,6 +43,41 @@
     }
   ],
   "clientScopes": [
+    {
+      "name": "basic",
+      "description": "Claims básicos de identidade para tokens de acesso.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "false",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "sub",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-sub-mapper",
+          "consentRequired": false,
+          "config": {
+            "introspection.token.claim": "true",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "auth_time",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usersessionmodel-note-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.session.note": "AUTH_TIME",
+            "id.token.claim": "true",
+            "introspection.token.claim": "true",
+            "access.token.claim": "true",
+            "claim.name": "auth_time",
+            "jsonType.label": "long"
+          }
+        }
+      ]
+    },
     {
       "name": "profile",
       "description": "Nome e nome de usuário da conta autenticada.",

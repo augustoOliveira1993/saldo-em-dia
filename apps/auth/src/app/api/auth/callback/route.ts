@@ -9,9 +9,10 @@ export async function GET(request: NextRequest) {
   const canonicalOrigin = process.env.AUTH_ORIGIN ?? request.nextUrl.origin;
   const transaction = await getOidcTransactionSession();
   if (!transaction.codeVerifier || !transaction.state || !transaction.nonce) {
+    const transactionCookiePresent = request.cookies.has("saldo.oidc");
     console.error(
       `[auth] OIDC callback session incomplete ${JSON.stringify({
-        transactionCookiePresent: request.cookies.has("saldo.oidc"),
+        transactionCookiePresent,
         codeVerifierPresent: Boolean(transaction.codeVerifier),
         statePresent: Boolean(transaction.state),
         noncePresent: Boolean(transaction.nonce),
@@ -84,6 +85,14 @@ export async function GET(request: NextRequest) {
       /^[A-Za-z0-9._-]{1,64}$/.test(error.error)
         ? error.error
         : undefined;
+    const clientErrorCode =
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      typeof error.code === "string" &&
+      /^[A-Za-z0-9._-]{1,64}$/.test(error.code)
+        ? error.code
+        : undefined;
     const safeMessage =
       error instanceof TypeError &&
       [
@@ -102,6 +111,7 @@ export async function GET(request: NextRequest) {
         stage: failureStage,
         errorName,
         ...(protocolError ? { protocolError } : {}),
+        ...(clientErrorCode ? { clientErrorCode } : {}),
         ...(safeMessage ? { safeMessage } : {}),
       })}`,
     );

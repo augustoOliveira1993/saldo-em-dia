@@ -165,4 +165,7 @@ Criar a primeira conta pela tela de login e concluir o onboarding; antes de prod
 - A conta informada existe no realm, está habilitada e não está bloqueada; a verificação de e-mail não é exigida pela configuração local.
 - Corrigi a leitura da transação OIDC no callback e reconstruí a URL de retorno a partir da origem configurada. Os dados PKCE agora usam o cookie temporário `saldo.oidc`, isolado da sessão compartilhada entre aplicações.
 - Verificações focadas: build de `@saldo/auth`, typecheck de `@saldo/auth-app` e rodada HTTP iniciando login, retornando o cookie transacional e chegando ao code exchange com código deliberadamente inválido (o callback não reportou mais sessão ausente). `git diff --check` passou.
-- O login completo com a conta ainda precisa ser confirmado em um fluxo novo do navegador; a tela `erro=sessao` aberta é de uma tentativa anterior. Não executei testes globais.
+- O login completo foi confirmado no navegador e chegou ao painel do espaço financeiro.
+- Causa do 401: o realm importado no Keycloak 26.8.2 não tinha o escopo padrão `basic`, então o access token saía sem `sub`. Adicionei o escopo com o mapper `oidc-sub-mapper` ao cliente `saldo-auth`, tanto no realm versionado quanto na instância local.
+- O cookie compartilhado permaneceu host-only em `localhost`, sem atributo `Domain` ou porta; o navegador o enviou entre as portas 3000 e 3003.
+- Verificações finais: typecheck de `@saldo/auth-app`, `@saldo/api` e `@saldo/web`; JSON do realm válido; `git diff --check`; login real e acesso ao painel confirmados. Testes globais não executados.
