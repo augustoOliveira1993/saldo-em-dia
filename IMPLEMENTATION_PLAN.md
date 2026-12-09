@@ -1,15 +1,15 @@
 # Plano de implementação
 
-| Fase | Entrega                                                                                           | Estado                                  |
-| ---- | ------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| F00  | Ler referências, inspecionar repositório, fixar decisões e criar plano rastreável                 | Concluída                               |
-| F01  | pnpm/Turborepo, pacotes compartilhados, configs, PostgreSQL, migrations e CI                      | Concluída                               |
-| F02  | Bootstrap Nest/Fastify, config, Problem Details, OpenAPI, identidade, workspace e observabilidade | Concluída                               |
-| F03  | Saldo inicial, receitas, despesas, recorrências e geração mensal                                  | Concluída                               |
-| F04  | Liquidações, idempotência, concorrência, estornos e histórico                                     | Concluída                               |
-| F05  | Dashboard, projeções, fechamento, transporte e reabertura                                         | Concluída                               |
-| F06  | Next.js, design system e páginas integradas conforme protótipo                                    | Concluída                               |
-| F07  | Jest/Testcontainers, Playwright, gates, documentação e commits finais                             | Em conclusão; aprovação local concluída |
+| Fase | Entrega                                                                                           | Estado    |
+| ---- | ------------------------------------------------------------------------------------------------- | --------- |
+| F00  | Ler referências, inspecionar repositório, fixar decisões e criar plano rastreável                 | Concluída |
+| F01  | pnpm/Turborepo, pacotes compartilhados, configs, PostgreSQL, migrations e CI                      | Concluída |
+| F02  | Bootstrap Nest/Fastify, config, Problem Details, OpenAPI, identidade, workspace e observabilidade | Concluída |
+| F03  | Saldo inicial, receitas, despesas, recorrências e geração mensal                                  | Concluída |
+| F04  | Liquidações, idempotência, concorrência, estornos e histórico                                     | Concluída |
+| F05  | Dashboard, projeções, fechamento, transporte e reabertura                                         | Concluída |
+| F06  | Next.js, design system e páginas integradas conforme protótipo                                    | Concluída |
+| F07  | Jest/Testcontainers, Playwright, gates, documentação e commits finais                             | Concluída |
 
 ## Dependências principais
 
