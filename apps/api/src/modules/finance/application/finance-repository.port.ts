@@ -1,5 +1,8 @@
 import type {
   MovementList,
+  ConsolidatedSummary,
+  HistoricalImportRequest,
+  HistoricalImportResult,
   MonthSummary,
   Occurrence,
   OccurrenceList,
@@ -20,6 +23,13 @@ export const FINANCE_REPOSITORY = Symbol("FINANCE_REPOSITORY");
 
 export interface FinanceRepository {
   getSession(actor: ActorIdentity): Promise<Session>;
+  getConsolidatedSummary(actor: ActorIdentity, competence: string): Promise<ConsolidatedSummary>;
+  importHistorical(
+    workspaceId: string,
+    input: HistoricalImportRequest,
+    actor: ActorIdentity,
+    requestId: string,
+  ): Promise<HistoricalImportResult>;
   createWorkspace(
     actor: ActorIdentity,
     input: CreateWorkspaceDto,

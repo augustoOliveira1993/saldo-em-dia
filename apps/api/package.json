@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "nest start --watch --path tsconfig.build.json --builder tsc --preserveWatchOutput",
+    "dev": "prisma generate --config ../../prisma/prisma7.config.ts && nest start --watch --path tsconfig.build.json --builder tsc --preserveWatchOutput",
     "build": "prisma generate --config ../../prisma/prisma7.config.ts && tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
     "typecheck": "prisma generate --config ../../prisma/prisma7.config.ts && tsc -p tsconfig.json --noEmit",

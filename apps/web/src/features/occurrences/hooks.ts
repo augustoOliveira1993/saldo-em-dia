@@ -2,7 +2,13 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@saldo/api-client";
-import type { Occurrence, OccurrenceKind, OccurrenceList } from "@saldo/contracts";
+import type {
+  HistoricalImportRequest,
+  HistoricalImportResult,
+  Occurrence,
+  OccurrenceKind,
+  OccurrenceList,
+} from "@saldo/contracts";
 import { useWorkspaceContext } from "@/providers/app-providers";
 
 export function useOccurrences(kind?: OccurrenceKind, search = "") {
@@ -31,12 +37,26 @@ export function useCreateOccurrence() {
       amount: string;
       expectedDate: string;
       competence: string;
+      fundingType?: "SHARED" | "INCOME_SOURCE";
+      fundingSourceId?: string;
     }) =>
       apiRequest<Occurrence>("/v1/workspaces/" + workspaceId + "/occurrences", {
         method: "POST",
         body: input,
       }),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ["workspace", workspaceId] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["workspace", workspaceId] }),
+  });
+}
+
+export function useImportHistorical() {
+  const { workspaceId } = useWorkspaceContext();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: HistoricalImportRequest) =>
+      apiRequest<HistoricalImportResult>(
+        "/v1/workspaces/" + workspaceId + "/historical-imports",
+        { method: "POST", body: input },
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["workspace", workspaceId] }),
   });
 }

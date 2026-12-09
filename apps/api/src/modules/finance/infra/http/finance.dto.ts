@@ -2,11 +2,15 @@ import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Type } from "class-transformer";
 import {
   IsBoolean,
+  IsArray,
+  ArrayMaxSize,
+  ArrayMinSize,
   IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
+  ValidateNested,
   Matches,
   Max,
   MaxLength,
@@ -20,7 +24,10 @@ export class CreateWorkspaceDto {
   @MaxLength(80)
   name!: string;
 
-  @ApiProperty({ example: "500.00", description: "Saldo de abertura em reais, com até duas casas." })
+  @ApiProperty({
+    example: "500.00",
+    description: "Saldo de abertura em reais, com até duas casas.",
+  })
   @IsString()
   @Matches(/^-?\d{1,12}([,.]\d{1,2})?$/)
   openingBalance!: string;
@@ -90,6 +97,16 @@ export class CreateExpenseRuleDto {
   @IsString()
   @Matches(/^\d{4}-(0[1-9]|1[0-2])$/)
   competence!: string;
+
+  @ApiPropertyOptional({ enum: ["SHARED", "INCOME_SOURCE"] })
+  @IsOptional()
+  @IsIn(["SHARED", "INCOME_SOURCE"])
+  fundingType?: "SHARED" | "INCOME_SOURCE";
+
+  @ApiPropertyOptional({ description: "Fonte de renda que paga esta conta." })
+  @IsOptional()
+  @IsString()
+  fundingSourceId?: string;
 }
 
 export class CreateOccurrenceDto {
@@ -123,6 +140,98 @@ export class CreateOccurrenceDto {
   @IsString()
   @Matches(/^\d{4}-(0[1-9]|1[0-2])$/)
   competence!: string;
+
+  @ApiPropertyOptional({ enum: ["SHARED", "INCOME_SOURCE"] })
+  @IsOptional()
+  @IsIn(["SHARED", "INCOME_SOURCE"])
+  fundingType?: "SHARED" | "INCOME_SOURCE";
+
+  @ApiPropertyOptional({ description: "Fonte de renda que paga esta conta." })
+  @IsOptional()
+  @IsString()
+  fundingSourceId?: string;
+}
+
+export class HistoricalImportRowDto {
+  @ApiProperty({ example: "agosto" })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
+  sourceSheet!: string;
+
+  @ApiProperty({ example: "B2" })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(20)
+  sourceCell!: string;
+
+  @ApiProperty({ example: "2026-08" })
+  @IsString()
+  @Matches(/^\d{4}-(0[1-9]|1[0-2])$/)
+  competence!: string;
+
+  @ApiProperty({ enum: ["INCOME", "EXPENSE"] })
+  @IsIn(["INCOME", "EXPENSE"])
+  kind!: "INCOME" | "EXPENSE";
+
+  @ApiProperty({ example: "CARTAO ALESSANDRA" })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
+  description!: string;
+
+  @ApiPropertyOptional({ nullable: true, maxLength: 40 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  category!: string | null;
+
+  @ApiProperty({ example: "357.00" })
+  @IsString()
+  @Matches(/^\d{1,12}([,.]\d{1,2})?$/)
+  amount!: string;
+
+  @ApiProperty({ example: "2026-08-31" })
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  expectedDate!: string;
+
+  @ApiProperty({ example: "357.00" })
+  @IsString()
+  @Matches(/^\d{1,12}([,.]\d{1,2})?$/)
+  settledAmount!: string;
+
+  @ApiPropertyOptional({ example: "2026-08-31", nullable: true })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  settledOn!: string | null;
+
+  @ApiPropertyOptional({ enum: ["SHARED", "INCOME_SOURCE"] })
+  @IsOptional()
+  @IsIn(["SHARED", "INCOME_SOURCE"])
+  fundingType?: "SHARED" | "INCOME_SOURCE";
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  fundingSourceId?: string;
+}
+
+export class HistoricalImportDto {
+  @ApiProperty({ example: "Conta ano 2026.xlsx" })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(255)
+  sourceFileName!: string;
+
+  @ApiProperty({ type: [HistoricalImportRowDto], maxItems: 200 })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => HistoricalImportRowDto)
+  rows!: HistoricalImportRowDto[];
 }
 
 export class SettleOccurrenceDto {

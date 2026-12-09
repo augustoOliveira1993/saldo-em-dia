@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { formatDate, formatMoney } from "@/lib/utils";
+import { workspaceHref } from "@/lib/workspace-navigation";
 import { useWorkspaceContext } from "@/providers/app-providers";
 
 const metrics = [
@@ -66,12 +67,17 @@ export default function DashboardPage() {
         title="Visão do mês"
         description="Uma leitura rápida do saldo, dos compromissos e do que ainda está previsto."
         actions={
-          <Button asChild variant="outline">
-            <Link href={`/${workspaceId}/contas`}>
-              <Plus className="size-4" aria-hidden="true" />
-              Adicionar lançamento
-            </Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline">
+              <Link href={workspaceHref(workspaceId, "consolidado", month)}>Ver soma dos espaços</Link>
+            </Button>
+            <Button asChild>
+              <Link href={workspaceHref(workspaceId, "contas", month)}>
+                <Plus className="size-4" aria-hidden="true" />
+                Adicionar lançamento
+              </Link>
+            </Button>
+          </div>
         }
       />
       {summary.isError ? (
@@ -136,7 +142,7 @@ export default function DashboardPage() {
               description="Não há lançamentos pendentes nesta competência."
               action={
                 <Button asChild variant="outline" size="sm">
-                  <Link href={`/${workspaceId}/recorrencias`}>Ver recorrências</Link>
+                  <Link href={workspaceHref(workspaceId, "recorrencias", month)}>Ver recorrências</Link>
                 </Button>
               }
             />
@@ -169,7 +175,7 @@ export default function DashboardPage() {
           )}
           <div className="border-t px-4 py-3 sm:px-5">
             <Link
-              href={`/${workspaceId}/contas`}
+              href={workspaceHref(workspaceId, "contas", month)}
               className="text-xs font-medium text-primary hover:underline"
             >
               Ver contas e receitas
@@ -213,7 +219,7 @@ export default function DashboardPage() {
             <p className="mt-6 text-sm text-muted-foreground">Resumo indisponível.</p>
           )}
           <Button asChild variant="outline" className="mt-5 w-full">
-            <Link href={`/${workspaceId}/configuracoes`}>Revisar fechamento mensal</Link>
+            <Link href={workspaceHref(workspaceId, "configuracoes", month)}>Revisar fechamento mensal</Link>
           </Button>
         </Card>
       </div>

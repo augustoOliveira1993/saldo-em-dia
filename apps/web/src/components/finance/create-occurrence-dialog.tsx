@@ -6,8 +6,10 @@ import type { OccurrenceKind } from "@saldo/contracts";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { ExpenseFundingSelect } from "@/components/finance/expense-funding-select";
 import { Input } from "@/components/ui/input";
 import { useCreateOccurrence } from "@/features/occurrences/hooks";
+import { useIncomeSources } from "@/features/recurrences/hooks";
 import { useWorkspaceContext } from "@/providers/app-providers";
 import { moneyInputToDecimal } from "@/lib/utils";
 
@@ -22,12 +24,14 @@ export function CreateOccurrenceDialog({
 }) {
   const { month } = useWorkspaceContext();
   const mutation = useCreateOccurrence();
+  const isIncome = kind === "INCOME";
+  const incomeSources = useIncomeSources(!isIncome);
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
   const [amount, setAmount] = useState("");
+  const [fundingChoice, setFundingChoice] = useState("SHARED");
   const [expectedDate, setExpectedDate] = useState(() => `${month}-01`);
   const [formError, setFormError] = useState<string | null>(null);
-  const isIncome = kind === "INCOME";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -40,10 +44,17 @@ export function CreateOccurrenceDialog({
         amount: moneyInputToDecimal(amount),
         expectedDate,
         competence: month,
+        ...(isIncome
+          ? {}
+          : {
+              fundingType: fundingChoice === "SHARED" ? "SHARED" : "INCOME_SOURCE",
+              ...(fundingChoice === "SHARED" ? {} : { fundingSourceId: fundingChoice }),
+            }),
       });
       setDescription("");
       setCategory("");
       setAmount("");
+      setFundingChoice("SHARED");
       onOpenChange(false);
     } catch (error) {
       setFormError(
@@ -69,7 +80,7 @@ export function CreateOccurrenceDialog({
             maxLength={80}
             value={description}
             onChange={(event) => setDescription(event.target.value)}
-            placeholder={isIncome ? "Ex.: Trabalho extra" : "Ex.: Consulta médica"}
+            placeholder={isIncome ? "Ex.: Trabalho extra" : "Ex.: Portão — Paulinho"}
           />
         </label>
         <label className="block space-y-1.5 text-sm font-medium">
@@ -81,6 +92,18 @@ export function CreateOccurrenceDialog({
             placeholder={isIncome ? "Extra" : "Saúde"}
           />
         </label>
+        {!isIncome ? (
+          <ExpenseFundingSelect
+            value={fundingChoice}
+            sources={incomeSources.data ?? []}
+            onValueChange={setFundingChoice}
+          />
+        ) : null}
+        {!isIncome && incomeSources.isError ? (
+          <Alert variant="destructive">
+            Não foi possível carregar os salários. Tente novamente para escolher a origem da conta.
+          </Alert>
+        ) : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block space-y-1.5 text-sm font-medium">
             Valor esperado

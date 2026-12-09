@@ -8,6 +8,9 @@ import {
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type {
+  ConsolidatedSummary,
+  HistoricalImportRequest,
+  HistoricalImportResult,
   MovementList,
   MonthSummary,
   Occurrence,
@@ -16,6 +19,7 @@ import type {
 } from "@saldo/contracts";
 import type { CashMovement, PrismaClient } from "../../../../generated/prisma/client.js";
 import {
+  ExpenseFundingType,
   MonthCloseStatus,
   MovementKind,
   OccurrenceKind,
@@ -107,6 +111,180 @@ export class PrismaFinanceRepository implements FinanceRepository {
     return this.calculateSummary(this.prisma, workspaceId, competence);
   }
 
+  async getConsolidatedSummary(
+    actor: ActorIdentity,
+    competence: string,
+  ): Promise<ConsolidatedSummary> {
+    const memberships = await this.prisma.membership.findMany({
+      where: { accountId: actor.id },
+      include: { workspace: { select: { id: true, name: true } } },
+      orderBy: { createdAt: "asc" },
+    });
+    const workspaces = await Promise.all(
+      memberships.map(async ({ workspace }) => {
+        const summary = await this.calculateSummary(this.prisma, workspace.id, competence);
+        return {
+          workspaceId: workspace.id,
+          workspaceName: workspace.name,
+          availableNow: summary.availableNow,
+          asOf: summary.asOf,
+        };
+      }),
+    );
+    const totals = {
+      availableNow: centsToMoney(
+        workspaces.reduce((sum, workspace) => sum + parseMoneyToCents(workspace.availableNow, true), 0n),
+      ),
+    };
+    return { competence, totals, workspaces };
+  }
+
+  async importHistorical(
+    workspaceId: string,
+    input: HistoricalImportRequest,
+    actor: ActorIdentity,
+    requestId: string,
+  ): Promise<HistoricalImportResult> {
+    return this.withSerializationRetry(() =>
+      this.prisma.$transaction(
+        async (tx) => {
+          await this.lockWorkspace(tx, workspaceId);
+          const workspace = await tx.financialWorkspace.findUnique({
+            where: { id: workspaceId },
+            include: { openingBalance: true },
+          });
+          if (!workspace?.openingBalance) {
+            throw new NotFoundException("Espaço financeiro não encontrado.");
+          }
+          const firstCompetence = input.rows.reduce(
+            (first, row) => (row.competence < first ? row.competence : first),
+            input.rows[0]!.competence,
+          );
+          if (workspace.openingBalance.startDate > monthStart(firstCompetence)) {
+            throw new BadRequestException(
+              `A data do saldo de abertura precisa ser igual ou anterior a ${firstCompetence}-01.`,
+            );
+          }
+
+          let created = 0;
+          let skipped = 0;
+          const today = dateInTimezone(new Date(), workspace.timezone);
+          const normalizedFileName = input.sourceFileName.trim().normalize("NFC").toLocaleLowerCase("pt-BR");
+          for (const row of input.rows) {
+            await this.assertMonthOpen(tx, workspaceId, row.competence);
+            const sourceIdentity = [normalizedFileName, row.sourceSheet.trim().normalize("NFC").toLocaleLowerCase("pt-BR"), row.sourceCell.trim().toUpperCase()].join("|");
+            const importSourceKey = this.hash(sourceIdentity);
+            const rowHash = this.hash(JSON.stringify({
+              kind: row.kind,
+              competence: row.competence,
+              description: row.description.trim(),
+              category: row.category?.trim() || null,
+              amount: centsToMoney(parseMoneyToCents(row.amount)),
+              expectedDate: row.expectedDate,
+              settledAmount: centsToMoney(parseMoneyToCents(row.settledAmount, true)),
+              settledOn: row.settledOn,
+              fundingType: row.fundingType ?? null,
+              fundingSourceId: row.fundingSourceId ?? null,
+            }));
+            const existingImport = await tx.monthlyOccurrence.findUnique({
+              where: { workspaceId_importSourceKey: { workspaceId, importSourceKey } },
+              select: { importHash: true },
+            });
+            if (existingImport) {
+              if (existingImport.importHash !== rowHash) {
+                throw new ConflictException(
+                  `A linha ${row.sourceSheet}!${row.sourceCell} já foi importada com outros dados.`,
+                );
+              }
+              skipped += 1;
+              continue;
+            }
+
+            const expectedCents = parseMoneyToCents(row.amount);
+            const settledCents = parseMoneyToCents(row.settledAmount, true);
+            const expectedDate = dateOnlyToUtc(row.expectedDate);
+            const settledDate = row.settledOn ? dateOnlyToUtc(row.settledOn) : null;
+            const existingOccurrence = await tx.monthlyOccurrence.findFirst({
+              where: {
+                workspaceId,
+                competence: row.competence,
+                kind: row.kind,
+                description: row.description.trim(),
+                expectedCents,
+                cancelledAt: null,
+              },
+              select: { id: true },
+            });
+            if (existingOccurrence) {
+              throw new ConflictException(
+                `A linha ${row.sourceSheet}!${row.sourceCell} parece já existir no espaço; nada foi importado.`,
+              );
+            }
+            if (settledDate && row.settledOn! > today) {
+              throw new BadRequestException("Data de recebimento/pagamento futuro não é permitida.");
+            }
+            const funding =
+              row.kind === OccurrenceKind.EXPENSE
+                ? await this.resolveExpenseFunding(
+                    tx,
+                    workspaceId,
+                    row.fundingType,
+                    row.fundingSourceId,
+                  )
+                : { fundingType: ExpenseFundingType.UNSPECIFIED, fundingSourceId: null };
+            const occurrence = await tx.monthlyOccurrence.create({
+              data: {
+                workspaceId,
+                kind: row.kind,
+                competence: row.competence,
+                description: row.description.trim(),
+                category: row.category?.trim() || null,
+                expectedCents,
+                expectedDate,
+                ...funding,
+                recurring: false,
+                importSourceKey,
+                importHash: rowHash,
+              },
+              select: { id: true },
+            });
+            await this.audit(tx, workspaceId, actor.id, "occurrence.imported", occurrence.id, requestId, {
+              sourceSheet: row.sourceSheet,
+              sourceCell: row.sourceCell,
+            });
+
+            if (settledCents > 0n && settledDate) {
+              const movementKey = `import:${importSourceKey}:settlement`;
+              const signedAmountCents =
+                row.kind === OccurrenceKind.INCOME ? settledCents : -settledCents;
+              const movement = await tx.cashMovement.create({
+                data: {
+                  workspaceId,
+                  occurrenceId: occurrence.id,
+                  signedAmountCents,
+                  settledOn: settledDate,
+                  method: null,
+                  note: `Importado de ${row.sourceSheet}!${row.sourceCell}; data do mês usada como referência.`,
+                  idempotencyKey: movementKey,
+                  requestHash: rowHash,
+                  actorId: actor.id,
+                },
+                select: { id: true },
+              });
+              await this.audit(tx, workspaceId, actor.id, "settlement.recorded", movement.id, requestId, {
+                kind: row.kind,
+                imported: true,
+              });
+            }
+            created += 1;
+          }
+          return { created, skipped };
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      ),
+    );
+  }
+
   async generateMonth(
     workspaceId: string,
     competence: string,
@@ -144,6 +322,8 @@ export class PrismaFinanceRepository implements FinanceRepository {
           expectedCents: rule.expectedCents,
           expectedDate: dateOnlyToUtc(dayForCompetence(competence, rule.dueDay)),
           expenseRuleId: rule.id,
+          fundingType: rule.fundingType,
+          fundingSourceId: rule.fundingSourceId,
           recurring: true,
         })),
         skipDuplicates: true,
@@ -169,7 +349,10 @@ export class PrismaFinanceRepository implements FinanceRepository {
         ...(query.kind ? { kind: query.kind } : {}),
         ...(query.search ? { description: { contains: query.search, mode: "insensitive" } } : {}),
       },
-      include: { movements: { orderBy: [{ settledOn: "asc" }, { createdAt: "asc" }] } },
+      include: {
+        movements: { orderBy: [{ settledOn: "asc" }, { createdAt: "asc" }] },
+        fundingSource: { select: { name: true } },
+      },
       orderBy: [{ expectedDate: "asc" }, { id: "asc" }],
       ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
       take: limit + 1,
@@ -202,6 +385,18 @@ export class PrismaFinanceRepository implements FinanceRepository {
     return this.prisma.$transaction(async (tx) => {
       await this.lockWorkspace(tx, workspaceId);
       await this.assertMonthOpen(tx, workspaceId, input.competence);
+      if (input.kind === "INCOME" && (input.fundingType || input.fundingSourceId)) {
+        throw new BadRequestException("Origem de pagamento só pode ser informada em uma despesa.");
+      }
+      const funding =
+        input.kind === "EXPENSE"
+          ? await this.resolveExpenseFunding(
+              tx,
+              workspaceId,
+              input.fundingType,
+              input.fundingSourceId,
+            )
+          : { fundingType: ExpenseFundingType.UNSPECIFIED, fundingSourceId: null };
       const row = await tx.monthlyOccurrence.create({
         data: {
           workspaceId,
@@ -211,9 +406,10 @@ export class PrismaFinanceRepository implements FinanceRepository {
           category: input.category?.trim() || null,
           expectedCents: this.moneyCents(input.amount),
           expectedDate: dateOnlyToUtc(input.expectedDate),
+          ...funding,
           recurring: false,
         },
-        include: { movements: true },
+        include: { movements: true, fundingSource: { select: { name: true } } },
       });
       await this.audit(tx, workspaceId, actor.id, "occurrence.created", row.id, requestId);
       return serializeOccurrence(row as OccurrenceWithMovements);
@@ -231,7 +427,7 @@ export class PrismaFinanceRepository implements FinanceRepository {
       await this.lockWorkspace(tx, workspaceId);
       const row = await tx.monthlyOccurrence.findFirst({
         where: { id: occurrenceId, workspaceId },
-        include: { movements: true },
+        include: { movements: true, fundingSource: { select: { name: true } } },
       });
       if (!row) throw new NotFoundException("Lançamento não encontrado.");
       await this.assertMonthOpen(tx, workspaceId, row.competence);
@@ -261,7 +457,7 @@ export class PrismaFinanceRepository implements FinanceRepository {
         throw new ConflictException("Este lançamento foi alterado. Atualize os dados.");
       const updated = await tx.monthlyOccurrence.findUniqueOrThrow({
         where: { id: occurrenceId },
-        include: { movements: true },
+        include: { movements: true, fundingSource: { select: { name: true } } },
       });
       await this.audit(tx, workspaceId, actor.id, "occurrence.updated", occurrenceId, requestId);
       return serializeOccurrence(updated as OccurrenceWithMovements);
@@ -271,7 +467,11 @@ export class PrismaFinanceRepository implements FinanceRepository {
   async listRules(workspaceId: string) {
     const [incomes, expenses] = await Promise.all([
       this.prisma.incomeSource.findMany({ where: { workspaceId }, orderBy: { createdAt: "asc" } }),
-      this.prisma.expenseRule.findMany({ where: { workspaceId }, orderBy: { dueDay: "asc" } }),
+      this.prisma.expenseRule.findMany({
+        where: { workspaceId },
+        include: { fundingSource: { select: { name: true } } },
+        orderBy: { dueDay: "asc" },
+      }),
     ]);
     return {
       incomes: incomes.map((item) => ({
@@ -289,6 +489,9 @@ export class PrismaFinanceRepository implements FinanceRepository {
         dueDay: item.dueDay,
         category: item.category,
         active: item.active,
+        fundingType: item.fundingType,
+        fundingSourceId: item.fundingSourceId,
+        fundingSourceName: item.fundingSource?.name ?? null,
       })),
     };
   }
@@ -339,6 +542,12 @@ export class PrismaFinanceRepository implements FinanceRepository {
     return this.prisma.$transaction(async (tx) => {
       await this.lockWorkspace(tx, workspaceId);
       await this.assertMonthOpen(tx, workspaceId, input.competence);
+      const funding = await this.resolveExpenseFunding(
+        tx,
+        workspaceId,
+        input.fundingType,
+        input.fundingSourceId,
+      );
       const rule = await tx.expenseRule.create({
         data: {
           workspaceId,
@@ -346,6 +555,7 @@ export class PrismaFinanceRepository implements FinanceRepository {
           category: input.category.trim(),
           expectedCents: this.moneyCents(input.amount),
           dueDay: input.dueDay,
+          ...funding,
         },
       });
       const occurrence = await tx.monthlyOccurrence.create({
@@ -358,9 +568,11 @@ export class PrismaFinanceRepository implements FinanceRepository {
           expectedCents: rule.expectedCents,
           expectedDate: dateOnlyToUtc(dayForCompetence(input.competence, rule.dueDay)),
           expenseRuleId: rule.id,
+          fundingType: rule.fundingType,
+          fundingSourceId: rule.fundingSourceId,
           recurring: true,
         },
-        include: { movements: true },
+        include: { movements: true, fundingSource: { select: { name: true } } },
       });
       await this.audit(tx, workspaceId, actor.id, "expense-rule.created", rule.id, requestId);
       return serializeOccurrence(occurrence as OccurrenceWithMovements);
@@ -876,6 +1088,41 @@ export class PrismaFinanceRepository implements FinanceRepository {
       reversed: Boolean(movement.reversedBy),
       createdAt: movement.createdAt.toISOString(),
     };
+  }
+
+  private async resolveExpenseFunding(
+    tx: FinanceClient,
+    workspaceId: string,
+    fundingType: "SHARED" | "INCOME_SOURCE" | undefined,
+    fundingSourceId?: string,
+  ): Promise<{ fundingType: ExpenseFundingType; fundingSourceId: string | null }> {
+    if (fundingType === "SHARED") {
+      if (fundingSourceId) {
+        throw new BadRequestException(
+          "Saldo compartilhado não pode apontar para um salário específico.",
+        );
+      }
+      return { fundingType: ExpenseFundingType.SHARED, fundingSourceId: null };
+    }
+
+    if (fundingType === "INCOME_SOURCE") {
+      if (!fundingSourceId) {
+        throw new BadRequestException("Selecione o salário que pagará esta conta.");
+      }
+      const source = await tx.incomeSource.findFirst({
+        where: { id: fundingSourceId, workspaceId, active: true },
+        select: { id: true },
+      });
+      if (!source) throw new NotFoundException("Fonte de renda não encontrada.");
+      return { fundingType: ExpenseFundingType.INCOME_SOURCE, fundingSourceId: source.id };
+    }
+
+    if (fundingSourceId) {
+      throw new BadRequestException(
+        "Informe se a conta sai de um salário ou do saldo compartilhado.",
+      );
+    }
+    return { fundingType: ExpenseFundingType.UNSPECIFIED, fundingSourceId: null };
   }
 
   private moneyCents(value: string): bigint {

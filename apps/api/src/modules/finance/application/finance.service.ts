@@ -23,6 +23,7 @@ import type {
   SettleOccurrenceDto,
   UpdateOccurrenceDto,
 } from "../infra/http/finance.dto.js";
+import type { HistoricalImportRequest } from "@saldo/contracts";
 
 @Injectable()
 export class FinanceService {
@@ -33,6 +34,60 @@ export class FinanceService {
 
   getSession(actor: ActorIdentity) {
     return this.repository.getSession(actor);
+  }
+
+  consolidatedSummary(actor: ActorIdentity, competence: string) {
+    return this.validateCompetence(competence).then(() =>
+      this.repository.getConsolidatedSummary(actor, competence),
+    );
+  }
+
+  importHistorical(
+    workspaceId: string,
+    input: HistoricalImportRequest,
+    actor: ActorIdentity,
+    requestId: string,
+  ) {
+    try {
+      if (!input.sourceFileName.trim()) throw new Error("Informe o nome do arquivo de origem.");
+      const sourceRows = new Set<string>();
+      for (const row of input.rows) {
+        const sourceRow = `${row.sourceSheet.trim().toLocaleLowerCase("pt-BR")}:${row.sourceCell.trim().toUpperCase()}`;
+        if (sourceRows.has(sourceRow)) throw new Error("A planilha possui uma linha repetida na prévia.");
+        sourceRows.add(sourceRow);
+        validateCompetence(row.competence);
+        dateOnlyToUtc(row.expectedDate);
+        if (row.expectedDate.slice(0, 7) !== row.competence) {
+          throw new Error("A data esperada deve pertencer à competência da linha.");
+        }
+        const amount = parseMoneyToCents(row.amount);
+        const settled = parseMoneyToCents(row.settledAmount, true);
+        if (amount <= 0n || settled < 0n || settled > amount) {
+          throw new Error("Confira os valores de cada linha importada.");
+        }
+        if ((settled > 0n) !== (row.settledOn !== null)) {
+          throw new Error("Informe a data de pagamento somente para itens pagos.");
+        }
+        if (row.settledOn) {
+          dateOnlyToUtc(row.settledOn);
+          if (row.settledOn.slice(0, 7) !== row.competence) {
+            throw new Error("A data de pagamento deve pertencer à competência da linha.");
+          }
+        }
+        if (row.kind === "INCOME" && (row.fundingType || row.fundingSourceId)) {
+          throw new Error("Origem de salário não é permitida em uma receita.");
+        }
+        if (row.fundingType === "INCOME_SOURCE" && !row.fundingSourceId) {
+          throw new Error("Selecione a fonte que pagará cada conta importada.");
+        }
+        if (row.fundingType === "SHARED" && row.fundingSourceId) {
+          throw new Error("Saldo compartilhado não pode apontar para um salário.");
+        }
+      }
+    } catch (error) {
+      throw new BadRequestException(error instanceof Error ? error.message : "Importação inválida.");
+    }
+    return this.repository.importHistorical(workspaceId, input, actor, requestId);
   }
 
   createWorkspace(actor: ActorIdentity, input: CreateWorkspaceDto, requestId: string) {

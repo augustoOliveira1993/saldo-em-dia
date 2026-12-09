@@ -3,6 +3,7 @@ import { centsToMoney } from "./money.js";
 
 export type OccurrenceWithMovements = MonthlyOccurrence & {
   movements: CashMovement[];
+  fundingSource?: { name: string } | null;
 };
 
 export function settledCentsFor(occurrence: OccurrenceWithMovements, throughDate?: Date): bigint {
@@ -13,7 +14,10 @@ export function settledCentsFor(occurrence: OccurrenceWithMovements, throughDate
   }, 0n);
 }
 
-export function residualCentsFor(occurrence: OccurrenceWithMovements, throughDate?: Date): bigint | null {
+export function residualCentsFor(
+  occurrence: OccurrenceWithMovements,
+  throughDate?: Date,
+): bigint | null {
   if (occurrence.expectedCents === null) return null;
   const residual = occurrence.expectedCents - settledCentsFor(occurrence, throughDate);
   return residual > 0n ? residual : 0n;
@@ -40,8 +44,11 @@ export function serializeOccurrence(occurrence: OccurrenceWithMovements) {
     competence: occurrence.competence,
     description: occurrence.description,
     category: occurrence.category,
-    expectedAmount: occurrence.expectedCents === null ? null : centsToMoney(occurrence.expectedCents),
+    expectedAmount:
+      occurrence.expectedCents === null ? null : centsToMoney(occurrence.expectedCents),
     expectedDate: occurrence.expectedDate.toISOString().slice(0, 10),
+    fundingType: occurrence.kind === "EXPENSE" ? occurrence.fundingType : null,
+    fundingSourceName: occurrence.fundingSource?.name ?? null,
     settledAmount: centsToMoney(settled),
     remainingAmount: residual === null ? null : centsToMoney(residual),
     status: occurrenceStatus(occurrence),

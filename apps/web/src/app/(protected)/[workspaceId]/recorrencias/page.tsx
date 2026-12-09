@@ -11,14 +11,23 @@ import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/layout/empty-state";
+import { ExpenseFundingSelect } from "@/components/finance/expense-funding-select";
 import {
   useCreateExpenseRule,
   useCreateIncomeSource,
   useRules,
 } from "@/features/recurrences/hooks";
+import { expenseFundingLabel } from "@/lib/finance/expense-funding";
 import { formatMoney, moneyInputToDecimal } from "@/lib/utils";
 
-type RuleEntry = { id: string; name: string; amount: string; category: string; day: number };
+type RuleEntry = {
+  id: string;
+  name: string;
+  amount: string;
+  category: string;
+  day: number;
+  fundingLabel?: string;
+};
 
 type RuleKind = "INCOME" | "EXPENSE";
 
@@ -26,10 +35,12 @@ function RuleDialog({
   kind,
   open,
   onOpenChange,
+  incomeSources,
 }: {
   kind: RuleKind;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  incomeSources: { id: string; name: string; amount: string }[];
 }) {
   const incomeMutation = useCreateIncomeSource();
   const expenseMutation = useCreateExpenseRule();
@@ -38,6 +49,7 @@ function RuleDialog({
   const [category, setCategory] = useState(kind === "INCOME" ? "Salário" : "Moradia");
   const [amount, setAmount] = useState("");
   const [day, setDay] = useState("5");
+  const [fundingChoice, setFundingChoice] = useState("SHARED");
   const [error, setError] = useState<string | null>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -51,9 +63,16 @@ function RuleDialog({
       };
       if (kind === "INCOME")
         await incomeMutation.mutateAsync({ ...common, expectedDay: Number(day) });
-      else await expenseMutation.mutateAsync({ ...common, dueDay: Number(day) });
+      else
+        await expenseMutation.mutateAsync({
+          ...common,
+          dueDay: Number(day),
+          fundingType: fundingChoice === "SHARED" ? "SHARED" : "INCOME_SOURCE",
+          ...(fundingChoice === "SHARED" ? {} : { fundingSourceId: fundingChoice }),
+        });
       setName("");
       setAmount("");
+      setFundingChoice("SHARED");
       onOpenChange(false);
     } catch (cause) {
       setError(
@@ -68,7 +87,11 @@ function RuleDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={income ? "Nova receita recorrente" : "Nova conta recorrente"}
-      description="A regra cria os lançamentos mensais quando a competência é aberta."
+      description={
+        income
+          ? "Cadastre uma fonte por pessoa para separar salários, como Augusto e Alessandra."
+          : "A regra cria a conta mensal e mantém a origem do dinheiro nos próximos meses."
+      }
     >
       <form onSubmit={(event) => void submit(event)} className="space-y-4">
         {error ? <Alert variant="destructive">{error}</Alert> : null}
@@ -80,7 +103,7 @@ function RuleDialog({
             maxLength={80}
             value={name}
             onChange={(event) => setName(event.target.value)}
-            placeholder={income ? "Salário principal" : "Aluguel"}
+            placeholder={income ? "Salário do Augusto" : "Salário da babá"}
           />
         </label>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -104,6 +127,13 @@ function RuleDialog({
             />
           </label>
         </div>
+        {!income ? (
+          <ExpenseFundingSelect
+            value={fundingChoice}
+            sources={incomeSources}
+            onValueChange={setFundingChoice}
+          />
+        ) : null}
         <label className="block space-y-1.5 text-sm font-medium">
           Dia esperado
           <input
@@ -181,6 +211,7 @@ export default function RecurrencesPage() {
               amount: entry.amount,
               category: entry.category,
               day: entry.dueDay,
+              fundingLabel: expenseFundingLabel(entry.fundingType, entry.fundingSourceName),
             })),
           },
         ].map((group) => (
@@ -216,6 +247,11 @@ export default function RecurrencesPage() {
                       <span className="mt-1 block text-xs text-muted-foreground">
                         {entry.category} · dia {entry.day}
                       </span>
+                      {entry.fundingLabel ? (
+                        <span className="mt-1 block text-xs text-muted-foreground">
+                          Sai de {entry.fundingLabel}
+                        </span>
+                      ) : null}
                     </span>
                     <span className="flex shrink-0 flex-col items-end gap-1.5">
                       <span className="text-sm font-semibold">{formatMoney(entry.amount)}</span>
@@ -229,8 +265,10 @@ export default function RecurrencesPage() {
         ))}
       </div>
       <RuleDialog
+        key={dialogKind ?? "closed"}
         kind={dialogKind ?? "INCOME"}
         open={dialogKind !== null}
+        incomeSources={rules.data?.incomes.filter((source) => source.active) ?? []}
         onOpenChange={(open) => {
           if (!open) setDialogKind(null);
         }}

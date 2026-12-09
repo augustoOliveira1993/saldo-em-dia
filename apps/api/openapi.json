@@ -20,6 +20,34 @@
         ]
       }
     },
+    "/api/v1/consolidated/months/{month}/summary": {
+      "get": {
+        "operationId": "SessionController_consolidatedSummary",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resumo somente leitura dos espaços aos quais o ator tem vínculo."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "session and workspaces"
+        ]
+      }
+    },
     "/api/v1/workspaces": {
       "post": {
         "operationId": "SessionController_createWorkspace",
@@ -244,6 +272,45 @@
             "bearer": []
           }
         ],
+        "tags": [
+          "financial workspace"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/historical-imports": {
+      "post": {
+        "operationId": "FinanceController_importHistorical",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistoricalImportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Importa um lote revisado de lançamentos históricos.",
         "tags": [
           "financial workspace"
         ]
@@ -772,6 +839,17 @@
           "competence": {
             "type": "string",
             "example": "2026-12"
+          },
+          "fundingType": {
+            "type": "string",
+            "enum": [
+              "SHARED",
+              "INCOME_SOURCE"
+            ]
+          },
+          "fundingSourceId": {
+            "type": "string",
+            "description": "Fonte de renda que paga esta conta."
           }
         },
         "required": [
@@ -780,6 +858,96 @@
           "amount",
           "expectedDate",
           "competence"
+        ]
+      },
+      "HistoricalImportRowDto": {
+        "type": "object",
+        "properties": {
+          "sourceSheet": {
+            "type": "string",
+            "example": "agosto"
+          },
+          "sourceCell": {
+            "type": "string",
+            "example": "B2"
+          },
+          "competence": {
+            "type": "string",
+            "example": "2026-08"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "INCOME",
+              "EXPENSE"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "example": "CARTAO ALESSANDRA"
+          },
+          "category": {
+            "type": "object",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "amount": {
+            "type": "string",
+            "example": "357.00"
+          },
+          "expectedDate": {
+            "type": "string",
+            "example": "2026-08-31"
+          },
+          "settledAmount": {
+            "type": "string",
+            "example": "357.00"
+          },
+          "settledOn": {
+            "type": "object",
+            "example": "2026-08-31",
+            "nullable": true
+          },
+          "fundingType": {
+            "type": "string",
+            "enum": [
+              "SHARED",
+              "INCOME_SOURCE"
+            ]
+          },
+          "fundingSourceId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceSheet",
+          "sourceCell",
+          "competence",
+          "kind",
+          "description",
+          "amount",
+          "expectedDate",
+          "settledAmount"
+        ]
+      },
+      "HistoricalImportDto": {
+        "type": "object",
+        "properties": {
+          "sourceFileName": {
+            "type": "string",
+            "example": "Conta ano 2026.xlsx"
+          },
+          "rows": {
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoricalImportRowDto"
+            }
+          }
+        },
+        "required": [
+          "sourceFileName",
+          "rows"
         ]
       },
       "UpdateOccurrenceDto": {
@@ -863,6 +1031,17 @@
           "competence": {
             "type": "string",
             "example": "2026-12"
+          },
+          "fundingType": {
+            "type": "string",
+            "enum": [
+              "SHARED",
+              "INCOME_SOURCE"
+            ]
+          },
+          "fundingSourceId": {
+            "type": "string",
+            "description": "Fonte de renda que paga esta conta."
           }
         },
         "required": [

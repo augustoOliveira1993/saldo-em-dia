@@ -19,3 +19,8 @@
 | T015 | Configurar lint, typecheck, build, boundaries, contrato e CI              | T004        | Concluída e validada localmente                                        |
 | T016 | Atualizar README, ADRs, runbooks e progresso                              | T003–T015   | Concluída                                                              |
 | T017 | Executar gates, corrigir falhas e criar commits locais por etapa          | T011–T016   | Concluída; gates passaram e commits locais por etapa foram registrados |
+| T018 | Gerar Prisma Client antes de iniciar a API em modo watch                  | T005        | Concluída; `dev` gera o cliente antes do Nest                          |
+| T019 | Atribuir despesas ao salário de uma pessoa ou ao saldo compartilhado      | T005,T008   | Implementado; migration corrigida e aplicada no PostgreSQL local       |
+| T020 | Alternar espaços e consultar soma consolidada por competência            | T019        | Implementado; OpenAPI e typechecks passaram; E2E pendente               |
+| T021 | Importar histórico de julho a novembro de 2026 da planilha doméstica      | T019,T020   | Implementado; carga real depende do saldo de abertura informado        |
+| T022 | Preservar competência selecionada ao navegar entre telas e espaços        | T020        | Implementado; links internos carregam `?month=`                         |

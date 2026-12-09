@@ -29,6 +29,7 @@ import { FinanceService } from "../../application/finance.service.js";
 import {
   CloseMonthDto,
   CreateExpenseRuleDto,
+  HistoricalImportDto,
   CreateOccurrenceDto,
   CreateSourceDto,
   CreateWorkspaceDto,
@@ -51,6 +52,15 @@ export class SessionController {
   @ApiOkResponse({ description: "Ator autenticado e espaços financeiros acessíveis." })
   getSession(@Actor() actor: ActorIdentity) {
     return this.finance.getSession(actor);
+  }
+
+  @Get("consolidated/months/:month/summary")
+  @ApiBearerAuth()
+  @ApiOkResponse({
+    description: "Resumo somente leitura dos espaços aos quais o ator tem vínculo.",
+  })
+  consolidatedSummary(@Actor() actor: ActorIdentity, @Param("month") month: string) {
+    return this.finance.consolidatedSummary(actor, month);
   }
 
   @Post("workspaces")
@@ -109,6 +119,19 @@ export class FinanceController {
     @Req() request: RequestWithActor,
   ) {
     return this.finance.createOccurrence(workspaceId, body, actor, request.id);
+  }
+
+  @Post("historical-imports")
+  @WorkspaceRoles("OWNER", "EDITOR")
+  @ApiOperation({ summary: "Importa um lote revisado de lançamentos históricos." })
+  @ApiCreatedResponse()
+  importHistorical(
+    @Param("workspaceId") workspaceId: string,
+    @Body() body: HistoricalImportDto,
+    @Actor() actor: ActorIdentity,
+    @Req() request: RequestWithActor,
+  ) {
+    return this.finance.importHistorical(workspaceId, body, actor, request.id);
   }
 
   @Patch("occurrences/:occurrenceId")

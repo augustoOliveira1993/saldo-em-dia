@@ -40,9 +40,65 @@ Lint, typecheck, build, testes unitários/funcionais, contratos e fronteiras for
 | `pnpm test:e2e`                                  | 3 jornadas Playwright aprovadas, incluindo viewport de 390 px |
 | `prettier --check` nos documentos atualizados    | Passou                                                        |
 
+## Ajuste de inicialização da API — 2026-12-09
+
+O comando `dev` da API agora gera o Prisma Client antes de iniciar o Nest em modo watch, evitando falhas de compilação quando `apps/api/src/generated/prisma` ainda não existe.
+
+| Comando/verificação                        | Resultado                                                              |
+| ------------------------------------------ | ---------------------------------------------------------------------- |
+| `pnpm --filter @saldo/api prisma:generate` | Passou; Prisma Client 7.10.1 gerado em `apps/api/src/generated/prisma` |
+| `pnpm --filter @saldo/api typecheck`       | Passou                                                                 |
+
+## Alternância e visão consolidada de espaços — 2026-12-09
+
+- O cabeçalho agora permite trocar de espaço mantendo a área atual; a opção também fica acessível em telas pequenas.
+- A nova visão consolidada consulta a API e soma, por competência, o saldo disponível de todos os espaços vinculados à conta, exibindo também o detalhamento e a data de referência de cada espaço.
+- O consolidado é somente leitura e avisa que não transfere dinheiro e que saldos repetidos em espaços diferentes serão contados novamente.
+- Configurações orienta usar um único espaço da casa com uma receita para cada salário e associar despesas à renda correspondente ou ao saldo compartilhado.
+- Validações: `pnpm --filter @saldo/contracts build`, `pnpm --filter @saldo/api contract:check` (compila a API e confere OpenAPI) e `pnpm --filter @saldo/web typecheck` passaram. E2E não executado.
+- A primeira tentativa foi bloqueada por credenciais inválidas (P1000). Depois de corrigir a conexão, a migration seguinte falhou por nomes de coluna incompatíveis; a recuperação está registrada ao final deste arquivo.
+
+## Carga histórica da planilha doméstica — 2026-12-09
+
+- Histórico > Importar planilha agora lê no navegador as abas de julho a novembro de 2026, mostra 45 linhas (6 receitas e 39 contas) e não envia o arquivo original à API.
+- A prévia preserva `CHECK = OK` como pago e itens sem marca como pendentes. Salários ficam previstos por padrão; há uma opção explícita para marcá-los recebidos. Sem datas na origem, o último dia de cada mês fica visível como data de referência.
+- Totais da prévia conferidos contra os valores e fórmulas salvos na planilha. Totais de resumo não são importados; receitas consolidadas de setembro a novembro são preservadas como uma só entrada por mês.
+- A API grava o lote de forma transacional, exige saldo de abertura iniciado até 01/07/2026, evita reimportar a mesma origem e audita lançamentos e liquidações. A tela de criação de espaço permite informar a data do saldo.
+- Validações: `pnpm --filter @saldo/contracts build`, `pnpm --filter @saldo/api contract:generate`, `pnpm --filter @saldo/api contract:check`, `pnpm --filter @saldo/web typecheck` e leitura/reconciliação focada da planilha passaram. E2E e carga real não executados.
+- A carga real ainda depende do saldo de abertura real, anterior a julho, informado ao criar o espaço Casa. As migrations foram aplicadas localmente na recuperação registrada ao final deste arquivo.
+
+Os testes não foram executados para este ajuste.
+
+## Origem das despesas por salário — 2026-12-09
+
+Despesas recorrentes e avulsas agora podem sair de uma fonte de renda nomeada ou do saldo compartilhado. O pagamento parcial já existente continua registrando o valor pago e o saldo em aberto; contas antigas ficam sem classificação até serem cadastradas com uma origem.
+
+| Comando/verificação                                 | Resultado                                                          |
+| --------------------------------------------------- | ------------------------------------------------------------------ |
+| `pnpm --filter @saldo/api prisma:generate`          | Passou; schema válido e cliente gerado                             |
+| `pnpm --filter @saldo/contracts build`              | Passou                                                             |
+| `pnpm --filter @saldo/api typecheck`                | Passou                                                             |
+| `pnpm --filter @saldo/web typecheck`                | Passou                                                             |
+| `pnpm --filter @saldo/api contract:generate`        | Passou; OpenAPI atualizado                                         |
+| `pnpm --filter @saldo/api contract:check`           | Passou                                                             |
+| `pnpm exec prettier --check` nos arquivos alterados | Passou                                                             |
+| Prisma `db execute` com `SELECT 1` na URL local     | P1000 na tentativa inicial; credenciais corrigidas depois          |
+
+Testes unitários e funcionais não foram executados neste ajuste.
+
 Os testes funcionais cobrem o cálculo financeiro de aceite (disponível R$ 3.000,00, a receber R$ 2.000,00, a pagar R$ 800,00 e projeção R$ 4.200,00), pagamento parcial/idempotente, estorno, excesso concorrente, isolamento entre workspaces, data efetiva em outra competência e fechamento/reabertura auditáveis. O E2E também confirma o dashboard e o registro de pagamento parcial na interface.
 
 O PostgreSQL instalado localmente foi usado com bancos temporários exclusivos para as validações; os bancos temporários foram removidos ao final dos testes. Nenhum dado do banco persistente do usuário foi usado nos testes funcionais ou no E2E.
+
+## Recuperação da migration local — 2026-12-09
+
+- A migration `20261209010000_historical_import_idempotency` usava nomes snake_case, mas o schema Prisma dessa tabela usa colunas camelCase (`workspaceId`, `importSourceKey`, `importHash`). O primeiro comando já tinha criado as colunas snake_case antes de falhar ao criar o índice.
+- A migration foi corrigida. No banco local, renomeei as duas colunas existentes e criei o índice único dentro de uma transação, preservando as linhas. Não havia chaves de importação preenchidas.
+- `prisma migrate resolve --applied 20261209010000_historical_import_idempotency` e `pnpm db:deploy` passaram; não há migrations pendentes.
+- `pnpm dev` iniciou Web e API; `/health/ready` e `/api/v1/session` responderam 200. Prisma Client foi regenerado no início da API.
+- `DATABASE_URL` e `DIRECT_URL` apontam para o mesmo banco e as colunas esperadas estão presentes. Após a recuperação, `pnpm db:seed` passou e persistiu o cenário demonstrativo de dezembro no workspace `demo`.
+- Uma segunda inicialização encontrou a porta 3000 ocupada pela instância anterior. Encerrei a instância antiga e iniciei apenas um `pnpm dev`; a página do histórico, `/health/ready` e a sessão BFF responderam 200 em `localhost:3000/4000`.
+- Testes automatizados e importação da planilha não foram executados. A importação ainda depende do saldo de abertura real.
 
 ## Limites conhecidos
 
@@ -63,3 +119,9 @@ O `README.md` foi atualizado com as funcionalidades e comandos reproduzíveis. E
 ## Próximos passos antes de produção
 
 Validar o fluxo com um provedor OIDC real, ensaiar deploy/rollback e restauração de backup, e revisar a operação no ambiente de hospedagem escolhido.
+
+## Persistência da competência selecionada — 2026-12-09
+
+- A seleção já era armazenada na query `month`, mas links internos descartavam a query e retornavam à competência atual.
+- Adicionei `workspaceHref` e passei o mês atual da tela nos links do shell, dashboard, consolidado, histórico, importação e configurações, inclusive ao trocar de espaço.
+- `git diff --check` passou. Testes automatizados e typecheck não foram executados.

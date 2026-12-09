@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableCell, TableHead, TableWrap } from "@/components/ui/table";
 import { EmptyState } from "@/components/layout/empty-state";
 import { formatDate, formatMoney } from "@/lib/utils";
+import { expenseFundingLabel } from "@/lib/finance/expense-funding";
 import { useOccurrences } from "@/features/occurrences/hooks";
 import { SettlementDialog } from "@/components/finance/settlement-dialog";
 
@@ -94,6 +95,11 @@ export function OccurrenceTable({ kind, title }: { kind: OccurrenceKind; title: 
                       <span className="mt-0.5 block text-xs text-muted-foreground">
                         {item.category ?? (item.recurring ? "Recorrente" : "Avulso")}
                       </span>
+                      {item.kind === "EXPENSE" ? (
+                        <span className="mt-1 block text-xs text-muted-foreground">
+                          Sai de {expenseFundingLabel(item.fundingType, item.fundingSourceName)}
+                        </span>
+                      ) : null}
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">
                       {formatDate(item.expectedDate)}

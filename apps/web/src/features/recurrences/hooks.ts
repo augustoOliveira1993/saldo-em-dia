@@ -20,6 +20,9 @@ interface ExpenseRule {
   dueDay: number;
   category: string;
   active: boolean;
+  fundingType: "UNSPECIFIED" | "SHARED" | "INCOME_SOURCE";
+  fundingSourceId: string | null;
+  fundingSourceName: string | null;
 }
 
 export function useRules() {
@@ -38,16 +41,25 @@ export function useRules() {
   });
 }
 
+export function useIncomeSources(enabled = true) {
+  const { workspaceId, monthReady } = useWorkspaceContext();
+  return useQuery({
+    queryKey: ["workspace", workspaceId, "income-sources"],
+    queryFn: async () => {
+      const response = await apiRequest<{ items: IncomeSource[] }>(
+        "/v1/workspaces/" + workspaceId + "/income-sources",
+      );
+      return response.items.filter((source) => source.active);
+    },
+    enabled: enabled && monthReady,
+  });
+}
+
 export function useCreateIncomeSource() {
   const { workspaceId, month } = useWorkspaceContext();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: {
-      name: string;
-      amount: string;
-      expectedDay: number;
-      category: string;
-    }) =>
+    mutationFn: (input: { name: string; amount: string; expectedDay: number; category: string }) =>
       apiRequest("/v1/workspaces/" + workspaceId + "/income-sources", {
         method: "POST",
         body: { ...input, competence: month },
@@ -65,6 +77,8 @@ export function useCreateExpenseRule() {
       category: string;
       amount: string;
       dueDay: number;
+      fundingType?: "SHARED" | "INCOME_SOURCE";
+      fundingSourceId?: string;
     }) =>
       apiRequest("/v1/workspaces/" + workspaceId + "/expense-rules", {
         method: "POST",

@@ -1,11 +1,14 @@
 import { z } from "zod";
 
-export const moneySchema = z.string().regex(/^-?\d{1,14}\.\d{2}$/, "Use um valor decimal com duas casas.");
+export const moneySchema = z
+  .string()
+  .regex(/^-?\d{1,14}\.\d{2}$/, "Use um valor decimal com duas casas.");
 export const competenceSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 export const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 export const workspaceRoleSchema = z.enum(["OWNER", "EDITOR", "VIEWER"]);
 export const occurrenceKindSchema = z.enum(["INCOME", "EXPENSE"]);
+export const expenseFundingTypeSchema = z.enum(["UNSPECIFIED", "SHARED", "INCOME_SOURCE"]);
 export const occurrenceStatusSchema = z.enum(["PLANNED", "PARTIAL", "SETTLED", "CANCELLED"]);
 export const movementKindSchema = z.enum(["SETTLEMENT", "REVERSAL"]);
 
@@ -36,6 +39,8 @@ export const occurrenceSchema = z.object({
   category: z.string().nullable(),
   expectedAmount: moneySchema.nullable(),
   expectedDate: dateSchema,
+  fundingType: expenseFundingTypeSchema.nullable(),
+  fundingSourceName: z.string().nullable(),
   settledAmount: moneySchema,
   remainingAmount: moneySchema.nullable(),
   status: occurrenceStatusSchema,
@@ -76,6 +81,44 @@ export const monthSummarySchema = z.object({
   monthStatus: z.enum(["OPEN", "CLOSED"]),
 });
 
+export const consolidatedSummarySchema = z.object({
+  competence: competenceSchema,
+  totals: z.object({ availableNow: moneySchema }),
+  workspaces: z.array(
+    z.object({
+      workspaceId: z.string(),
+      workspaceName: z.string(),
+      availableNow: moneySchema,
+      asOf: dateSchema,
+    }),
+  ),
+});
+
+export const historicalImportRowSchema = z.object({
+  sourceSheet: z.string().min(1).max(80),
+  sourceCell: z.string().min(1).max(20),
+  competence: competenceSchema,
+  kind: occurrenceKindSchema,
+  description: z.string().min(1).max(80),
+  category: z.string().max(40).nullable(),
+  amount: moneySchema,
+  expectedDate: dateSchema,
+  settledAmount: moneySchema,
+  settledOn: dateSchema.nullable(),
+  fundingType: z.enum(["SHARED", "INCOME_SOURCE"]).optional(),
+  fundingSourceId: z.string().optional(),
+});
+
+export const historicalImportRequestSchema = z.object({
+  sourceFileName: z.string().min(1).max(255),
+  rows: z.array(historicalImportRowSchema).min(1).max(200),
+});
+
+export const historicalImportResultSchema = z.object({
+  created: z.number().int().nonnegative(),
+  skipped: z.number().int().nonnegative(),
+});
+
 export const pageInfoSchema = z.object({
   nextCursor: z.string().nullable(),
   hasNextPage: z.boolean(),
@@ -105,10 +148,15 @@ export const apiProblemSchema = z.object({
 export type Money = z.infer<typeof moneySchema>;
 export type Workspace = z.infer<typeof workspaceSchema>;
 export type OccurrenceKind = z.infer<typeof occurrenceKindSchema>;
+export type ExpenseFundingType = z.infer<typeof expenseFundingTypeSchema>;
 export type Session = z.infer<typeof sessionSchema>;
 export type Occurrence = z.infer<typeof occurrenceSchema>;
 export type Movement = z.infer<typeof movementSchema>;
 export type MonthSummary = z.infer<typeof monthSummarySchema>;
+export type ConsolidatedSummary = z.infer<typeof consolidatedSummarySchema>;
+export type HistoricalImportRow = z.infer<typeof historicalImportRowSchema>;
+export type HistoricalImportRequest = z.infer<typeof historicalImportRequestSchema>;
+export type HistoricalImportResult = z.infer<typeof historicalImportResultSchema>;
 export type OccurrenceList = z.infer<typeof occurrenceListSchema>;
 export type MovementList = z.infer<typeof movementListSchema>;
 export type ApiProblem = z.infer<typeof apiProblemSchema>;

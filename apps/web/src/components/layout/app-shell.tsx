@@ -7,6 +7,7 @@ import {
   CircleUserRound,
   CreditCard,
   History,
+  Layers3,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -18,7 +19,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Session } from "@saldo/contracts";
+import type { Session, Workspace } from "@saldo/contracts";
 import { apiRequest } from "@saldo/api-client";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -31,9 +32,11 @@ import {
 } from "@/components/ui/select";
 import { useWorkspaceContext } from "@/providers/app-providers";
 import { competenceLabel, currentCompetence } from "@/lib/utils";
+import { workspaceHref, workspacePath } from "@/lib/workspace-navigation";
 
 const navigation = [
   { id: "dashboard", label: "Visão do mês", icon: LayoutDashboard },
+  { id: "consolidado", label: "Visão consolidada", icon: Layers3 },
   { id: "receitas", label: "Receitas", icon: WalletCards },
   { id: "contas", label: "Contas", icon: CreditCard },
   { id: "recorrencias", label: "Recorrências", icon: Repeat2 },
@@ -48,10 +51,6 @@ function monthOptions(): string[] {
     const date = new Date(Date.UTC(year!, month! - 13 + index, 1));
     return date.getUTCFullYear() + "-" + String(date.getUTCMonth() + 1).padStart(2, "0");
   });
-}
-
-function routeFor(workspaceId: string, screen: string): string {
-  return "/" + workspaceId + "/" + screen;
 }
 
 export function AppShell({
@@ -71,9 +70,8 @@ export function AppShell({
     queryFn: () => apiRequest<Session>("/v1/session"),
   });
   const currentScreen =
-    navigation.find((item) => pathname.startsWith(routeFor(workspaceId, item.id)))?.id ?? "dashboard";
-  const activeWorkspace =
-    session.data?.workspaces.find((workspace) => workspace.id === workspaceId) ?? null;
+    navigation.find((item) => pathname.startsWith(workspacePath(workspaceId, item.id)))?.id ?? "dashboard";
+  const workspaces = session.data?.workspaces ?? [];
   const monthList = monthOptions();
 
   async function logout() {
@@ -90,7 +88,7 @@ export function AppShell({
       return (
         <Link
           key={item.id}
-          href={routeFor(workspaceId, item.id)}
+          href={workspaceHref(workspaceId, item.id, month)}
           onClick={() => setMenuOpen(false)}
           aria-current={active ? "page" : undefined}
           className={
@@ -106,10 +104,15 @@ export function AppShell({
     });
   }
 
+  function switchWorkspace(nextWorkspaceId: string) {
+    if (nextWorkspaceId !== workspaceId) router.push(workspaceHref(nextWorkspaceId, currentScreen, month));
+    setMenuOpen(false);
+  }
+
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
       <aside className="sticky top-0 hidden h-screen flex-col bg-[var(--sidebar)] px-3 py-5 text-white lg:flex">
-        <Link href={routeFor(workspaceId, "dashboard")} className="mb-7 flex items-center gap-3 px-2">
+        <Link href={workspaceHref(workspaceId, "dashboard", month)} className="mb-7 flex items-center gap-3 px-2">
           <span className="flex size-9 items-center justify-center rounded-md bg-white/10">
             <span className="size-3 rounded-sm bg-[#8bc9ae]" />
           </span>
@@ -121,14 +124,17 @@ export function AppShell({
           </span>
         </Link>
 
-        <div className="mb-5 rounded-md border border-white/10 bg-white/5 px-3 py-3">
-          <span className="flex items-center gap-2 text-xs font-medium text-white">
-            <CircleUserRound className="size-4 text-[#b3cbc3]" aria-hidden="true" />
-            {activeWorkspace?.name ?? (session.isPending ? "Carregando espaço…" : "Meu espaço")}
+        <div className="mb-5 rounded-md border border-white/10 bg-white/5 p-2">
+          <span className="mb-1.5 block px-1 text-[10px] font-semibold uppercase tracking-wide text-[#b3cbc3]">
+            Espaço financeiro
           </span>
-          <span className="mt-1 block truncate pl-6 text-[11px] text-[#b3cbc3]">
-            {activeWorkspace ? "Espaço financeiro" : "Acesso privado"}
-          </span>
+          <WorkspaceSwitcher
+            workspaceId={workspaceId}
+            workspaces={workspaces}
+            loading={session.isPending}
+            onChange={switchWorkspace}
+            className="w-full border-white/10 bg-transparent text-white hover:bg-white/10"
+          />
         </div>
 
         <nav aria-label="Navegação principal" className="flex flex-col gap-1">
@@ -162,14 +168,17 @@ export function AppShell({
             >
               <Menu className="size-4" aria-hidden="true" />
             </Button>
-            <Link href={routeFor(workspaceId, "dashboard")} className="font-semibold tracking-tight lg:hidden">
+            <Link href={workspaceHref(workspaceId, "dashboard", month)} className="hidden font-semibold tracking-tight sm:block lg:hidden">
               Saldo em Dia
             </Link>
+            <WorkspaceSwitcher
+              workspaceId={workspaceId}
+              workspaces={workspaces}
+              loading={session.isPending}
+              onChange={switchWorkspace}
+              className="min-w-[108px] max-w-[132px] lg:hidden sm:min-w-[170px] sm:max-w-none"
+            />
             <div className="hidden items-center gap-2 text-xs text-muted-foreground lg:flex">
-              <span className="font-medium text-foreground">
-                {activeWorkspace?.name ?? "Meu espaço financeiro"}
-              </span>
-              <span aria-hidden="true">/</span>
               <span>Planejamento mensal</span>
             </div>
             <div className="ml-auto flex items-center gap-2">
@@ -178,8 +187,8 @@ export function AppShell({
                 Competência
               </label>
               <Select value={month} onValueChange={setMonth}>
-                <SelectTrigger id="competence-select" aria-label="Selecionar competência" className="min-w-[150px]">
-                  <SelectValue>{competenceLabel(month)}</SelectValue>
+                <SelectTrigger id="competence-select" aria-label="Selecionar competência" className="min-w-[150px] max-[380px]:min-w-[116px]">
+                  <SelectValue className="min-w-0 truncate">{competenceLabel(month)}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {monthList.map((value) => (
@@ -201,7 +210,7 @@ export function AppShell({
               return (
                 <Link
                   key={item.id}
-                  href={routeFor(workspaceId, item.id)}
+                  href={workspaceHref(workspaceId, item.id, month)}
                   aria-current={active ? "page" : undefined}
                   className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted aria-[current=page]:bg-accent aria-[current=page]:text-primary"
                 >
@@ -276,5 +285,45 @@ function PageLoading() {
       </div>
       <div className="h-80 animate-pulse rounded-lg border bg-card" />
     </section>
+  );
+}
+
+function WorkspaceSwitcher({
+  workspaceId,
+  workspaces,
+  loading,
+  onChange,
+  className,
+}: {
+  workspaceId: string;
+  workspaces: Workspace[];
+  loading: boolean;
+  onChange: (workspaceId: string) => void;
+  className?: string;
+}) {
+  const activeWorkspace = workspaces.find((workspace) => workspace.id === workspaceId);
+  return (
+    <Select value={workspaceId} onValueChange={onChange}>
+      <SelectTrigger
+        aria-label="Trocar espaço financeiro"
+        disabled={loading || workspaces.length < 2}
+        className={className}
+      >
+        <CircleUserRound className="size-4 shrink-0" aria-hidden="true" />
+        <SelectValue
+          className="min-w-0 flex-1 truncate text-left"
+          placeholder={loading ? "Carregando…" : "Meu espaço"}
+        >
+          {activeWorkspace?.name ?? (loading ? "Carregando…" : "Meu espaço")}
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {workspaces.map((workspace) => (
+          <SelectItem key={workspace.id} value={workspace.id}>
+            {workspace.name}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

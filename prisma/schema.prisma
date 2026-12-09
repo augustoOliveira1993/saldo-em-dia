@@ -20,6 +20,12 @@ enum OccurrenceKind {
   EXPENSE
 }
 
+enum ExpenseFundingType {
+  UNSPECIFIED
+  SHARED
+  INCOME_SOURCE
+}
+
 enum MovementKind {
   SETTLEMENT
   REVERSAL
@@ -98,9 +104,12 @@ model IncomeSource {
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
   workspace        FinancialWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  occurrences      MonthlyOccurrence[]
+  occurrences      MonthlyOccurrence[] @relation("IncomeOccurrence")
+  expenseRules     ExpenseRule[]       @relation("ExpenseRuleFunding")
+  fundedExpenses   MonthlyOccurrence[] @relation("OccurrenceFunding")
 
   @@index([workspaceId, active])
+  @@unique([workspaceId, id])
   @@map("income_sources")
 }
 
@@ -111,13 +120,17 @@ model ExpenseRule {
   category        String
   expectedCents   BigInt
   dueDay          Int
+  fundingType     ExpenseFundingType @default(UNSPECIFIED)
+  fundingSourceId String?
   active          Boolean            @default(true)
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
   workspace       FinancialWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   occurrences     MonthlyOccurrence[]
+  fundingSource   IncomeSource?      @relation("ExpenseRuleFunding", fields: [workspaceId, fundingSourceId], references: [workspaceId, id], onDelete: Restrict)
 
   @@index([workspaceId, active])
+  @@index([workspaceId, fundingSourceId])
   @@map("expense_rules")
 }
 
@@ -132,20 +145,27 @@ model MonthlyOccurrence {
   expectedDate      DateTime           @db.Date
   incomeSourceId    String?
   expenseRuleId     String?
+  fundingType       ExpenseFundingType @default(UNSPECIFIED)
+  fundingSourceId   String?
+  importSourceKey   String?
+  importHash        String?
   recurring         Boolean            @default(false)
   cancelledAt       DateTime?
   version           Int                @default(1)
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
   workspace         FinancialWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  incomeSource      IncomeSource?      @relation(fields: [incomeSourceId], references: [id], onDelete: Restrict)
+  incomeSource      IncomeSource?      @relation("IncomeOccurrence", fields: [incomeSourceId], references: [id], onDelete: Restrict)
+  fundingSource     IncomeSource?      @relation("OccurrenceFunding", fields: [workspaceId, fundingSourceId], references: [workspaceId, id], onDelete: Restrict)
   expenseRule       ExpenseRule?       @relation(fields: [expenseRuleId], references: [id], onDelete: Restrict)
   movements         CashMovement[]
 
   @@unique([incomeSourceId, competence])
   @@unique([expenseRuleId, competence])
+  @@unique([workspaceId, importSourceKey])
   @@index([workspaceId, competence, kind, expectedDate])
   @@index([workspaceId, expectedDate])
+  @@index([workspaceId, fundingSourceId])
   @@map("monthly_occurrences")
 }
 

@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { RotateCcw } from "lucide-react";
+import Link from "next/link";
 import type { Movement } from "@saldo/contracts";
 import { ApiClientError } from "@saldo/api-client";
 import { Alert } from "@/components/ui/alert";
@@ -16,6 +17,8 @@ import { PageHeader } from "@/components/layout/page-header";
 import { useMovements } from "@/features/history/hooks";
 import { useReverseMovement } from "@/features/settlements/hooks";
 import { formatDate, formatMoney } from "@/lib/utils";
+import { workspaceHref } from "@/lib/workspace-navigation";
+import { useWorkspaceContext } from "@/providers/app-providers";
 
 function ReverseDialog({
   movement,
@@ -87,6 +90,7 @@ function ReverseDialog({
 }
 
 export default function HistoryPage() {
+  const { workspaceId, month } = useWorkspaceContext();
   const query = useMovements();
   const [selected, setSelected] = useState<Movement | null>(null);
   return (
@@ -95,6 +99,11 @@ export default function HistoryPage() {
         eyebrow="Auditoria financeira"
         title="Histórico"
         description="Consulte recebimentos, pagamentos e estornos registrados na competência selecionada."
+        actions={
+          <Button asChild variant="outline">
+            <Link href={workspaceHref(workspaceId, "historico/importar", month)}>Importar planilha</Link>
+          </Button>
+        }
       />
       <Card className="overflow-hidden">
         <div className="border-b p-4 sm:px-5">

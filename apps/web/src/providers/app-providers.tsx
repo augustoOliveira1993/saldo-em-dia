@@ -48,6 +48,7 @@ function WorkspaceState({
   const pathname = usePathname();
   const router = useRouter();
   const month = searchParams.get("month") ?? currentCompetence();
+  const prepareMonth = pathname !== `/${workspaceId}/consolidado`;
   const setMonth = useCallback(
     (nextMonth: string) => {
       const params = new URLSearchParams(searchParams.toString());
@@ -63,6 +64,7 @@ function WorkspaceState({
       apiRequest<{ created: number }>("/v1/workspaces/" + workspaceId + "/months/" + month + "/generate", {
         method: "POST",
       }),
+    enabled: prepareMonth,
     staleTime: Number.POSITIVE_INFINITY,
   });
 
@@ -71,8 +73,9 @@ function WorkspaceState({
       workspaceId,
       month,
       setMonth,
-      monthReady: generation.isSuccess,
-      monthError: generation.error instanceof Error ? generation.error : null,
+      monthReady: !prepareMonth || generation.isSuccess,
+      monthError:
+        prepareMonth && generation.error instanceof Error ? generation.error : null,
     }),
     [generation.error, generation.isSuccess, month, setMonth, workspaceId],
   );

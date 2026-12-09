@@ -15,6 +15,7 @@ import { useMonthSummary } from "@/features/dashboard/hooks";
 import { useCloseMonth, useReopenMonth } from "@/features/history/hooks";
 import { useWorkspaceContext } from "@/providers/app-providers";
 import { currentCompetence, formatMoney, moneyInputToDecimal } from "@/lib/utils";
+import { workspaceHref } from "@/lib/workspace-navigation";
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -28,6 +29,9 @@ export default function SettingsPage() {
   const [reopenReason, setReopenReason] = useState("");
   const [workspaceName, setWorkspaceName] = useState("");
   const [openingBalance, setOpeningBalance] = useState("0,00");
+  const [openingBalanceStartDate, setOpeningBalanceStartDate] = useState(
+    `${currentCompetence()}-01`,
+  );
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const isClosed = summary.data?.monthStatus === "CLOSED";
@@ -76,9 +80,9 @@ export default function SettingsPage() {
       const created = await createWorkspace.mutateAsync({
         name: workspaceName.trim(),
         openingBalance: moneyInputToDecimal(openingBalance, true),
-        startDate: `${currentCompetence()}-01`,
+        startDate: openingBalanceStartDate,
       });
-      router.push(`/${created.id}/dashboard`);
+      router.push(workspaceHref(created.id, "dashboard", month));
       router.refresh();
     } catch (cause) {
       setActionError(
@@ -231,7 +235,7 @@ export default function SettingsPage() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => router.push(`/${workspace.id}/dashboard`)}
+                        onClick={() => router.push(workspaceHref(workspace.id, "dashboard", month))}
                       >
                         Abrir
                         <ArrowRight className="size-3.5" aria-hidden="true" />
@@ -245,7 +249,10 @@ export default function SettingsPage() {
           <Card className="p-4 sm:p-5">
             <h2 className="text-sm font-semibold">Criar espaço financeiro</h2>
             <p className="mt-1 text-xs leading-5 text-muted-foreground">
-              Cada espaço tem saldo inicial e lançamentos próprios.
+              Para dividir as finanças da casa, prefira um único espaço (por exemplo, Casa) e
+              cadastre o salário de cada pessoa em Receitas. As contas podem ser ligadas ao salário
+              de Augusto, ao de Alessandra ou ao saldo compartilhado. A visão consolidada apenas
+              soma espaços separados; ela não move dinheiro entre eles.
             </p>
             <form onSubmit={(event) => void handleWorkspace(event)} className="mt-4 space-y-3">
               <label className="block space-y-1.5 text-sm font-medium">
@@ -266,6 +273,19 @@ export default function SettingsPage() {
                   value={openingBalance}
                   onChange={(event) => setOpeningBalance(event.target.value)}
                 />
+              </label>
+              <label className="block space-y-1.5 text-sm font-medium">
+                Data desse saldo
+                <Input
+                  type="date"
+                  required
+                  value={openingBalanceStartDate}
+                  onChange={(event) => setOpeningBalanceStartDate(event.target.value)}
+                />
+                <span className="block text-xs font-normal leading-5 text-muted-foreground">
+                  Para carregar meses anteriores, informe o saldo que existia antes do primeiro mês
+                  importado.
+                </span>
               </label>
               <Button
                 type="submit"
