@@ -169,3 +169,10 @@ Criar a primeira conta pela tela de login e concluir o onboarding; antes de prod
 - Causa do 401: o realm importado no Keycloak 26.8.2 não tinha o escopo padrão `basic`, então o access token saía sem `sub`. Adicionei o escopo com o mapper `oidc-sub-mapper` ao cliente `saldo-auth`, tanto no realm versionado quanto na instância local.
 - O cookie compartilhado permaneceu host-only em `localhost`, sem atributo `Domain` ou porta; o navegador o enviou entre as portas 3000 e 3003.
 - Verificações finais: typecheck de `@saldo/auth-app`, `@saldo/api` e `@saldo/web`; JSON do realm válido; `git diff --check`; login real e acesso ao painel confirmados. Testes globais não executados.
+
+## Recuperação do issuer OIDC local — 2026-12-10
+
+- O `.env` local já definia `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI` e `SESSION_PASSWORD`, sem placeholders; os segredos não foram alterados nem exibidos.
+- A causa observada foi o Docker Desktop desligado, deixando `127.0.0.1:8080` indisponível. Iniciei o Docker Desktop e executei `docker compose up -d keycloak`; o banco de identidade ficou saudável.
+- A rota de início agora registra etapa e classe/código de causa com campos filtrados, sem registrar tokens, cookies, credenciais ou mensagens arbitrárias.
+- Verificações focadas: descoberta OIDC respondeu, issuer correspondeu à configuração, `authorization_endpoint` estava presente, `pnpm --filter @saldo/auth-app typecheck` passou e `git diff --check` passou. Testes E2E e globais, build e lint não foram executados.

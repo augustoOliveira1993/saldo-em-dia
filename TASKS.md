@@ -26,3 +26,4 @@
 | T022 | Preservar competência selecionada ao navegar entre telas e espaços        | T020        | Implementado; links internos carregam `?month=`                         |
 | T023 | Alternar entre SQLite local e PostgreSQL preservado                        | T005        | Implementado; migrations separadas, SQLite inicializado e geração mensal compatível |
 | T024 | Configurar cadastro OIDC central e SSO do monorepo                         | T007        | Concluído; `sub` habilitado no Keycloak 26.8.2 e login real abriu o painel                  |
+| T025 | Diagnosticar indisponibilidade do issuer OIDC e registrar falhas de início   | T007        | Concluída; Keycloak local iniciado e descoberta OIDC validada                               |
