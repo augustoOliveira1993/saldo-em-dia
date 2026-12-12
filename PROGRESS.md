@@ -225,3 +225,14 @@ Criar a primeira conta pela tela de login e concluir o onboarding; antes de prod
 - Preparação: `pnpm --filter @saldo/api prisma:migrate:deploy` e `pnpm db:seed` em SQLite temporário, com `AUTH_MODE=demo` e portas E2E 4317/4318.
 - Validações: `pnpm --filter @saldo/web typecheck`; `pnpm --filter @saldo/web lint`; `pnpm --filter @saldo/web exec eslint e2e/mvp.spec.ts`; `pnpm test:e2e` (7 testes passaram); depois dos ajustes de texto e viewport, o E2E focado de recorrências passou (1 teste, incluindo viewport de 390 px); `pnpm exec prettier --write` nos três arquivos alterados.
 - O arquivo local `prisma/saldo-e2e-recorrencias-2026-12-12.db` contém somente dados de demonstração e não será incluído no commit. A política do executor bloqueou a exclusão desse artefato temporário.
+
+## Cartões com valor variável na seed — 2026-12-12
+
+- Marquei os cartões de Alessandra e Augusto como despesas recorrentes de valor variável. Os valores históricos de cada competência continuam preservados e geram revisões conforme mudam.
+- Como não há faturas de dezembro na planilha, as ocorrências de dezembro desses cartões são criadas sem valor estimado; a interface exibe “A definir”. As demais contas recorrentes continuam usando o valor mais recente conhecido.
+- Formatação: `pnpm exec prettier --write prisma/seed-personal-2026.ts` (arquivo já estava formatado).
+- Execução autorizada da seed pessoal no SQLite local: variável temporária `RESET_LOCAL_FINANCIAL_DATA=YES`; `pnpm --filter @saldo/api prisma:seed:personal-2026` concluiu com 2 salários, 39 despesas históricas compartilhadas e 7 contas recorrentes.
+- Verificação somente leitura com `node:sqlite` confirmou `CARTAO ALESSANDRA` e `CARTAO AUGUSTO` em dezembro com `expectedCents = null` e `recurring = 1`.
+- `pnpm --filter @saldo/api typecheck` passou; a compilação estrita isolada de `prisma/seed-personal-2026.ts` passou com `pnpm --filter @saldo/api exec tsc --ignoreConfig --noEmit --target ES2022 --module ESNext --moduleResolution Bundler --moduleDetection force --strict --skipLibCheck --types node --baseUrl ./node_modules --ignoreDeprecations 6.0 ../../prisma/seed-personal-2026.ts`; `pnpm --filter @saldo/api test:unit` passou (2 suítes, 5 testes).
+- `git diff --check` passou.
+- `pnpm --filter @saldo/api test:functional` não conseguiu iniciar os 9 testes porque Testcontainers não encontrou runtime. Tentei criar um banco temporário isolado no PostgreSQL local, mas a autenticação da URL local falhou antes da criação; nenhum banco PostgreSQL foi alterado.

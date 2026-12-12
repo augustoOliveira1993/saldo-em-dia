@@ -33,3 +33,4 @@
 | T029 | Disponibilizar edição/cancelamento seguros na interface financeira            | T028        | Concluída; 7 E2E, typecheck, lint e build web passaram; parcial/concluído direcionam ao Histórico |
 | T030 | Criar seed pessoal 2026 que limpa a base local e carrega salários/contas       | T021        | Concluída; SQLite local renovado; 39 despesas reconciliadas e salários pagos até novembro |
 | T031 | Remover receitas e contas recorrentes da lista ativa                           | T029        | Concluída; regras arquivadas ficam ocultas por padrão e podem ser reativadas |
+| T032 | Tratar cartões Alessandra e Augusto como despesas mensais de valor variável     | T030        | Concluída; seed aplicada e dezembro fica sem estimativa para os cartões |
