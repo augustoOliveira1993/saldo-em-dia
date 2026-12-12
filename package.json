@@ -29,6 +29,7 @@
     "db:migrate": "pnpm --filter @saldo/api prisma:migrate:dev",
     "db:deploy": "pnpm --filter @saldo/api prisma:migrate:deploy",
     "db:seed": "pnpm --filter @saldo/api prisma:seed",
+    "db:seed:personal-2026": "pnpm --filter @saldo/api prisma:seed:personal-2026",
     "db:studio": "pnpm --filter @saldo/api prisma:studio"
   },
   "devDependencies": {

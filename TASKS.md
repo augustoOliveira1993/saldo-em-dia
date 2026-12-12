@@ -22,7 +22,7 @@
 | T018 | Gerar Prisma Client antes de iniciar a API em modo watch                  | T005        | Concluída; `dev` gera o cliente antes do Nest                          |
 | T019 | Atribuir despesas ao salário de uma pessoa ou ao saldo compartilhado      | T005,T008   | Implementado; migration corrigida e aplicada no PostgreSQL local       |
 | T020 | Alternar espaços e consultar soma consolidada por competência            | T019        | Implementado; OpenAPI e typechecks passaram; E2E pendente               |
-| T021 | Importar histórico de julho a novembro de 2026 da planilha doméstica      | T019,T020   | Implementado; carga real depende do saldo de abertura informado        |
+| T021 | Importar histórico de julho a novembro de 2026 da planilha doméstica      | T019,T020   | Implementado; carga local aplicada pelo seed pessoal, saldo inicial R$ 0 provisório |
 | T022 | Preservar competência selecionada ao navegar entre telas e espaços        | T020        | Implementado; links internos carregam `?month=`                         |
 | T023 | Alternar entre SQLite local e PostgreSQL preservado                        | T005        | Implementado; migrations separadas, SQLite inicializado e geração mensal compatível |
 | T024 | Configurar cadastro OIDC central e SSO do monorepo                         | T007        | Concluído; `sub` habilitado no Keycloak 26.8.2 e login real abriu o painel                  |
@@ -31,3 +31,4 @@
 | T027 | Aplicar migration SQLite pendente e restaurar seed demo                       | T005        | Concluída; tabela e membership demo confirmadas                                               |
 | T028 | Implementar edição e cancelamento seguros na API financeira                   | T008,T009   | Backend implementado; testes funcionais/unitários, typecheck, lint e OpenAPI passaram        |
 | T029 | Disponibilizar edição/cancelamento seguros na interface financeira            | T028        | Concluída; 7 E2E, typecheck, lint e build web passaram; parcial/concluído direcionam ao Histórico |
+| T030 | Criar seed pessoal 2026 que limpa a base local e carrega salários/contas       | T021        | Concluída; SQLite local renovado; 39 despesas reconciliadas e salários pagos até novembro |
