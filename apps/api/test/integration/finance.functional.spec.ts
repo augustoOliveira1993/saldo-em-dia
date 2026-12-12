@@ -1,5 +1,5 @@
 import "reflect-metadata";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "@jest/globals";
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
@@ -28,6 +28,12 @@ function today(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 }
 
+function shiftCompetence(competence: string, offset: number): string {
+  const date = new Date(`${competence}-01T00:00:00.000Z`);
+  date.setUTCMonth(date.getUTCMonth() + offset);
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
 describe("finance API with PostgreSQL", () => {
   let container: StartedPostgreSqlContainer | undefined;
   let app: NestFastifyApplication;
@@ -52,11 +58,18 @@ describe("finance API with PostgreSQL", () => {
     process.env.WEB_ORIGIN = "http://localhost:3000";
     process.env.DEMO_USER_ID = actorId;
     const pool = new Pool({ connectionString });
-    const migration = await readFile(
-      resolve(process.cwd(), "../../prisma/migrations/20261208000000_initial/migration.sql"),
-      "utf8",
-    );
-    await pool.query(migration);
+    const migrationRoot = resolve(process.cwd(), "../../prisma/migrations");
+    const migrationDirectories = (await readdir(migrationRoot, { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+    for (const migrationDirectory of migrationDirectories) {
+      const migration = await readFile(
+        resolve(migrationRoot, migrationDirectory, "migration.sql"),
+        "utf8",
+      );
+      await pool.query(migration);
+    }
     await pool.end();
 
     const [{ AppModule }, { PrismaService: PrismaServiceClass }] = await Promise.all([
@@ -237,6 +250,302 @@ describe("finance API with PostgreSQL", () => {
       post("functional-concurrent-key-2"),
     ]);
     expect(results.map((result) => result.status).sort()).toEqual([201, 409]);
+  });
+
+  test("edits only an open plan, rejects stale versions, and hides cross-workspace records", async () => {
+    const workspaceId = await createWorkspace("0.00", "Edição planejada");
+    const otherWorkspaceId = await createWorkspace("0.00", "Outro espaço");
+    const created = await request("POST", `/workspaces/${workspaceId}/occurrences`, {
+      kind: "EXPENSE",
+      description: "Conta original",
+      amount: "250.00",
+      expectedDate: today(),
+      competence: competenceNow(),
+    });
+    expect(created.status).toBe(201);
+    const occurrenceId = String(created.body.id);
+    const version = Number(created.body.version);
+
+    const edited = await request(
+      "PATCH",
+      `/workspaces/${workspaceId}/occurrences/${occurrenceId}`,
+      { version, amount: "275.00", description: "Conta revisada" },
+    );
+    expect(edited.status).toBe(200);
+    expect(edited.body).toMatchObject({
+      description: "Conta revisada",
+      expectedAmount: "275.00",
+      version: version + 1,
+    });
+
+    const stale = await request("PATCH", `/workspaces/${workspaceId}/occurrences/${occurrenceId}`, {
+      version,
+      amount: "300.00",
+    });
+    expect(stale.status).toBe(409);
+
+    const crossWorkspace = await request(
+      "PATCH",
+      `/workspaces/${otherWorkspaceId}/occurrences/${occurrenceId}`,
+      { version: version + 1, amount: "300.00" },
+    );
+    expect(crossWorkspace.status).toBe(404);
+
+    const settledPlan = await request("POST", `/workspaces/${workspaceId}/occurrences`, {
+      kind: "INCOME",
+      description: "Receita com liquidação",
+      amount: "100.00",
+      expectedDate: today(),
+      competence: competenceNow(),
+    });
+    const settlement = await request(
+      "POST",
+      `/workspaces/${workspaceId}/occurrences/${String(settledPlan.body.id)}/settlements`,
+      { amount: "25.00", settledOn: today() },
+      { "idempotency-key": "functional-edit-settlement-key" },
+    );
+    expect(settlement.status).toBe(201);
+    const editSettled = await request(
+      "PATCH",
+      `/workspaces/${workspaceId}/occurrences/${String(settledPlan.body.id)}`,
+      { version: Number(settledPlan.body.version), amount: "125.00" },
+    );
+    expect(editSettled.status).toBe(409);
+  });
+
+  test("cancels logically after reversal and does not regenerate the canceled occurrence", async () => {
+    const workspaceId = await createWorkspace("0.00", "Cancelamento lógico");
+    const rule = await request("POST", `/workspaces/${workspaceId}/expense-rules`, {
+      name: "Conta recorrente cancelável",
+      category: "Casa",
+      amount: "100.00",
+      dueDay: 20,
+      competence: competenceNow(),
+    });
+    expect(rule.status).toBe(201);
+    const occurrenceId = String(rule.body.id);
+    const version = Number(rule.body.version);
+
+    const settlement = await request(
+      "POST",
+      `/workspaces/${workspaceId}/occurrences/${occurrenceId}/settlements`,
+      { amount: "40.00", settledOn: today() },
+      { "idempotency-key": "functional-cancel-settlement-key" },
+    );
+    expect(settlement.status).toBe(201);
+
+    const blockedCancel = await request(
+      "POST",
+      `/workspaces/${workspaceId}/occurrences/${occurrenceId}/cancellation`,
+      { version },
+    );
+    expect(blockedCancel.status).toBe(409);
+
+    const reversal = await request(
+      "POST",
+      `/workspaces/${workspaceId}/movements/${String(settlement.body.id)}/reversals`,
+      { reason: "Estorno antes do cancelamento" },
+      { "idempotency-key": "functional-cancel-reversal-key" },
+    );
+    expect(reversal.status).toBe(201);
+
+    const cancelled = await request(
+      "POST",
+      `/workspaces/${workspaceId}/occurrences/${occurrenceId}/cancellation`,
+      { version },
+    );
+    expect(cancelled.status).toBe(201);
+    expect(cancelled.body).toMatchObject({ id: occurrenceId, status: "CANCELLED" });
+
+    const duplicateGeneration = await request(
+      "POST",
+      `/workspaces/${workspaceId}/months/${competenceNow()}/generate`,
+    );
+    expect(duplicateGeneration.body.created).toBe(0);
+    const history = await request(
+      "GET",
+      `/workspaces/${workspaceId}/occurrences?month=${competenceNow()}&status=all`,
+    );
+    expect(history.body.items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: occurrenceId, status: "CANCELLED" })]),
+    );
+    expect(await prisma.monthlyOccurrence.count({ where: { id: occurrenceId, workspaceId } })).toBe(
+      1,
+    );
+    expect(await prisma.cashMovement.count({ where: { occurrenceId, workspaceId } })).toBe(2);
+    expect(
+      await prisma.auditEvent.count({
+        where: { workspaceId, action: "occurrence.cancelled", resourceId: occurrenceId },
+      }),
+    ).toBe(1);
+  });
+
+  test("applies recurrence revisions only to current open occurrences and future generations", async () => {
+    const workspaceId = await createWorkspace("0.00", "Revisões recorrentes");
+    const current = competenceNow();
+    const previous = shiftCompetence(current, -1);
+    const next = shiftCompetence(current, 1);
+    const afterNext = shiftCompetence(current, 2);
+    const source = await request("POST", `/workspaces/${workspaceId}/income-sources`, {
+      name: "Salário com revisão",
+      amount: "400.00",
+      expectedDay: 10,
+      competence: previous,
+    });
+    expect(source.status).toBe(201);
+    const sourceRecord = await prisma.incomeSource.findFirstOrThrow({
+      where: { workspaceId, name: "Salário com revisão" },
+    });
+    const sourceId = sourceRecord.id;
+    const rule = await request("POST", `/workspaces/${workspaceId}/expense-rules`, {
+      name: "Despesa com revisão",
+      category: "Casa",
+      amount: "600.00",
+      dueDay: 22,
+      competence: previous,
+    });
+    expect(rule.status).toBe(201);
+    const ruleRecord = await prisma.expenseRule.findFirstOrThrow({
+      where: { workspaceId, name: "Despesa com revisão" },
+    });
+    const ruleId = ruleRecord.id;
+    const closePrevious = await request(
+      "POST",
+      `/workspaces/${workspaceId}/months/${previous}/close`,
+      { confirmPending: true },
+    );
+    expect(closePrevious.status).toBe(201);
+    const editClosedOccurrence = await request(
+      "PATCH",
+      `/workspaces/${workspaceId}/occurrences/${String(source.body.id)}`,
+      { version: Number(source.body.version), amount: "450.00" },
+    );
+    expect(editClosedOccurrence.status).toBe(409);
+    await request("POST", `/workspaces/${workspaceId}/months/${current}/generate`);
+    await request("POST", `/workspaces/${workspaceId}/months/${next}/generate`);
+
+    const currentOccurrence = await prisma.monthlyOccurrence.findFirstOrThrow({
+      where: { workspaceId, incomeSourceId: sourceId, competence: current },
+    });
+    const nextOccurrence = await prisma.monthlyOccurrence.findFirstOrThrow({
+      where: { workspaceId, incomeSourceId: sourceId, competence: next },
+    });
+    const previousExpense = await prisma.monthlyOccurrence.findFirstOrThrow({
+      where: { workspaceId, expenseRuleId: ruleId, competence: previous },
+    });
+    const currentExpense = await prisma.monthlyOccurrence.findFirstOrThrow({
+      where: { workspaceId, expenseRuleId: ruleId, competence: current },
+    });
+    const nextExpense = await prisma.monthlyOccurrence.findFirstOrThrow({
+      where: { workspaceId, expenseRuleId: ruleId, competence: next },
+    });
+    await request(
+      "POST",
+      `/workspaces/${workspaceId}/occurrences/${currentOccurrence.id}/settlements`,
+      { amount: "100.00", settledOn: today() },
+      { "idempotency-key": "functional-revision-settlement-key" },
+    );
+    const revised = await request(
+      "PATCH",
+      `/workspaces/${workspaceId}/income-sources/${sourceId}`,
+      {
+        version: 1,
+        effectiveFrom: current,
+        amount: "550.00",
+        expectedDay: 15,
+      },
+    );
+    expect(revised.status).toBe(200);
+    expect(revised.body).toMatchObject({ amount: "550.00", version: 2, effectiveFrom: current });
+
+    const historyOccurrence = await prisma.monthlyOccurrence.findFirstOrThrow({
+      where: { workspaceId, incomeSourceId: sourceId, competence: previous },
+    });
+    const currentAfterRevision = await prisma.monthlyOccurrence.findUniqueOrThrow({
+      where: { id: currentOccurrence.id },
+    });
+    const nextAfterRevision = await prisma.monthlyOccurrence.findUniqueOrThrow({
+      where: { id: nextOccurrence.id },
+    });
+    expect(historyOccurrence.expectedCents).toBe(40_000n);
+    expect(currentAfterRevision.expectedCents).toBe(40_000n);
+    expect(nextAfterRevision.expectedCents).toBe(55_000n);
+
+    const revisedRule = await request(
+      "PATCH",
+      `/workspaces/${workspaceId}/expense-rules/${ruleId}`,
+      { version: 1, effectiveFrom: current, amount: "800.00" },
+    );
+    expect(revisedRule.status).toBe(200);
+    expect(revisedRule.body).toMatchObject({
+      amount: "800.00",
+      version: 2,
+      effectiveFrom: current,
+    });
+    const previousExpenseAfterRevision = await prisma.monthlyOccurrence.findUniqueOrThrow({
+      where: { id: previousExpense.id },
+    });
+    const currentExpenseAfterRevision = await prisma.monthlyOccurrence.findUniqueOrThrow({
+      where: { id: currentExpense.id },
+    });
+    const nextExpenseAfterRevision = await prisma.monthlyOccurrence.findUniqueOrThrow({
+      where: { id: nextExpense.id },
+    });
+    expect(previousExpenseAfterRevision.expectedCents).toBe(60_000n);
+    expect(currentExpenseAfterRevision.expectedCents).toBe(80_000n);
+    expect(nextExpenseAfterRevision.expectedCents).toBe(80_000n);
+
+    const generated = await request(
+      "POST",
+      `/workspaces/${workspaceId}/months/${afterNext}/generate`,
+    );
+    expect(generated.body.created).toBe(2);
+    const futureOccurrence = await prisma.monthlyOccurrence.findFirstOrThrow({
+      where: { workspaceId, incomeSourceId: sourceId, competence: afterNext },
+    });
+    expect(futureOccurrence.expectedCents).toBe(55_000n);
+    expect(futureOccurrence.expectedDate.toISOString().slice(0, 10)).toBe(`${afterNext}-15`);
+    const futureExpense = await prisma.monthlyOccurrence.findFirstOrThrow({
+      where: { workspaceId, expenseRuleId: ruleId, competence: afterNext },
+    });
+    expect(futureExpense.expectedCents).toBe(80_000n);
+  });
+
+  test("deactivates a recurrence without deleting its existing occurrence", async () => {
+    const workspaceId = await createWorkspace("0.00", "Desativação de recorrência");
+    const current = competenceNow();
+    const future = shiftCompetence(current, 1);
+    const rule = await request("POST", `/workspaces/${workspaceId}/expense-rules`, {
+      name: "Assinatura a desativar",
+      category: "Serviços",
+      amount: "50.00",
+      dueDay: 12,
+      competence: current,
+    });
+    expect(rule.status).toBe(201);
+    const ruleRecord = await prisma.expenseRule.findFirstOrThrow({
+      where: { workspaceId, name: "Assinatura a desativar" },
+    });
+    const ruleId = ruleRecord.id;
+    const occurrenceId = String(rule.body.id);
+
+    const deactivated = await request(
+      "PATCH",
+      `/workspaces/${workspaceId}/expense-rules/${ruleId}`,
+      {
+        version: 1,
+        effectiveFrom: current,
+        active: false,
+      },
+    );
+    expect(deactivated.status).toBe(200);
+    expect(deactivated.body.active).toBe(false);
+
+    const generated = await request("POST", `/workspaces/${workspaceId}/months/${future}/generate`);
+    expect(generated.body.created).toBe(0);
+    expect(await prisma.monthlyOccurrence.count({ where: { id: occurrenceId, workspaceId } })).toBe(
+      1,
+    );
   });
 
   test("isolates workspace data and assigns payments to the actual settlement month", async () => {

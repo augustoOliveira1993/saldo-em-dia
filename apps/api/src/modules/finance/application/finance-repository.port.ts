@@ -4,6 +4,8 @@ import type {
   HistoricalImportRequest,
   HistoricalImportResult,
   MonthSummary,
+  IncomeSource as IncomeSourceContract,
+  ExpenseRule as ExpenseRuleContract,
   Occurrence,
   OccurrenceList,
   Session,
@@ -14,7 +16,10 @@ import type {
   CreateSourceDto,
   CreateExpenseRuleDto,
   CreateWorkspaceDto,
+  CancelOccurrenceDto,
   OccurrenceQueryDto,
+  UpdateExpenseRuleDto,
+  UpdateIncomeSourceDto,
   UpdateOccurrenceDto,
   SettleOccurrenceDto,
 } from "../infra/http/finance.dto.js";
@@ -36,7 +41,12 @@ export interface FinanceRepository {
     requestId: string,
   ): Promise<{ id: string; name: string }>;
   getSummary(workspaceId: string, competence: string): Promise<MonthSummary>;
-  generateMonth(workspaceId: string, competence: string, actor: ActorIdentity, requestId: string): Promise<{ created: number }>;
+  generateMonth(
+    workspaceId: string,
+    competence: string,
+    actor: ActorIdentity,
+    requestId: string,
+  ): Promise<{ created: number }>;
   listOccurrences(workspaceId: string, query: OccurrenceQueryDto): Promise<OccurrenceList>;
   createOccurrence(
     workspaceId: string,
@@ -51,10 +61,31 @@ export interface FinanceRepository {
     actor: ActorIdentity,
     requestId: string,
   ): Promise<Occurrence>;
+  cancelOccurrence(
+    workspaceId: string,
+    occurrenceId: string,
+    input: CancelOccurrenceDto,
+    actor: ActorIdentity,
+    requestId: string,
+  ): Promise<Occurrence>;
   listRules(workspaceId: string): Promise<{
-    incomes: Array<{ id: string; name: string; amount: string; expectedDay: number; category: string; active: boolean }>;
-    expenses: Array<{ id: string; name: string; amount: string; dueDay: number; category: string; active: boolean }>;
+    incomes: IncomeSourceContract[];
+    expenses: ExpenseRuleContract[];
   }>;
+  updateIncomeSource(
+    workspaceId: string,
+    sourceId: string,
+    input: UpdateIncomeSourceDto,
+    actor: ActorIdentity,
+    requestId: string,
+  ): Promise<IncomeSourceContract>;
+  updateExpenseRule(
+    workspaceId: string,
+    ruleId: string,
+    input: UpdateExpenseRuleDto,
+    actor: ActorIdentity,
+    requestId: string,
+  ): Promise<ExpenseRuleContract>;
   createSource(
     workspaceId: string,
     input: CreateSourceDto,

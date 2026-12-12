@@ -109,6 +109,122 @@ export class CreateExpenseRuleDto {
   fundingSourceId?: string;
 }
 
+export class UpdateIncomeSourceDto {
+  @ApiProperty({ example: 1 })
+  @IsInt()
+  @Min(1)
+  version!: number;
+
+  @ApiProperty({
+    example: "2026-12",
+    description: "Competência em que a nova revisão passa a valer.",
+  })
+  @IsString()
+  @Matches(/^\d{4}-(0[1-9]|1[0-2])$/)
+  effectiveFrom!: string;
+
+  @ApiPropertyOptional({ example: "Salário principal" })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
+  name?: string;
+
+  @ApiPropertyOptional({ example: "4000.00" })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{1,12}([,.]\d{1,2})?$/)
+  amount?: string;
+
+  @ApiPropertyOptional({ example: 5, minimum: 1, maximum: 31 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(31)
+  expectedDay?: number;
+
+  @ApiPropertyOptional({ example: "Salário" })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  category?: string;
+
+  @ApiPropertyOptional({
+    example: false,
+    description: "Desativa a geração futura sem apagar o histórico.",
+  })
+  @IsOptional()
+  @IsBoolean()
+  active?: boolean;
+}
+
+export class UpdateExpenseRuleDto {
+  @ApiProperty({ example: 1 })
+  @IsInt()
+  @Min(1)
+  version!: number;
+
+  @ApiProperty({
+    example: "2026-12",
+    description: "Competência em que a nova revisão passa a valer.",
+  })
+  @IsString()
+  @Matches(/^\d{4}-(0[1-9]|1[0-2])$/)
+  effectiveFrom!: string;
+
+  @ApiPropertyOptional({ example: "Aluguel" })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
+  name?: string;
+
+  @ApiPropertyOptional({ example: "Moradia" })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(40)
+  category?: string;
+
+  @ApiPropertyOptional({ example: "1500.00" })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{1,12}([,.]\d{1,2})?$/)
+  amount?: string;
+
+  @ApiPropertyOptional({ example: 6, minimum: 1, maximum: 31 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(31)
+  dueDay?: number;
+
+  @ApiPropertyOptional({ enum: ["UNSPECIFIED", "SHARED", "INCOME_SOURCE"] })
+  @IsOptional()
+  @IsIn(["UNSPECIFIED", "SHARED", "INCOME_SOURCE"])
+  fundingType?: "UNSPECIFIED" | "SHARED" | "INCOME_SOURCE";
+
+  @ApiPropertyOptional({ description: "Fonte de renda que pagará esta conta." })
+  @IsOptional()
+  @IsString()
+  fundingSourceId?: string;
+
+  @ApiPropertyOptional({
+    example: false,
+    description: "Desativa a geração futura sem apagar o histórico.",
+  })
+  @IsOptional()
+  @IsBoolean()
+  active?: boolean;
+}
+
+export class CancelOccurrenceDto {
+  @ApiProperty({ example: 1 })
+  @IsInt()
+  @Min(1)
+  version!: number;
+}
+
 export class CreateOccurrenceDto {
   @ApiProperty({ enum: ["INCOME", "EXPENSE"] })
   @IsIn(["INCOME", "EXPENSE"])
@@ -290,6 +406,22 @@ export class UpdateOccurrenceDto {
   @IsNotEmpty()
   @MaxLength(80)
   description?: string;
+
+  @ApiPropertyOptional({ example: "Moradia" })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  category?: string;
+
+  @ApiPropertyOptional({ enum: ["UNSPECIFIED", "SHARED", "INCOME_SOURCE"] })
+  @IsOptional()
+  @IsIn(["UNSPECIFIED", "SHARED", "INCOME_SOURCE"])
+  fundingType?: "UNSPECIFIED" | "SHARED" | "INCOME_SOURCE";
+
+  @ApiPropertyOptional({ description: "Fonte que financia uma despesa." })
+  @IsOptional()
+  @IsString()
+  fundingSourceId?: string;
 }
 
 export class CloseMonthDto {

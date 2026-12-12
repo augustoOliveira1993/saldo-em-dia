@@ -1,26 +1,18 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-} from "@nestjs/common";
+import { BadRequestException, Inject, Injectable } from "@nestjs/common";
 import type { ActorIdentity } from "../../../platform/auth/actor.js";
-import {
-  dateOnlyToUtc,
-  parseMoneyToCents,
-  validateCompetence,
-} from "../domain/money.js";
-import {
-  FINANCE_REPOSITORY,
-  type FinanceRepository,
-} from "./finance-repository.port.js";
+import { dateOnlyToUtc, parseMoneyToCents, validateCompetence } from "../domain/money.js";
+import { FINANCE_REPOSITORY, type FinanceRepository } from "./finance-repository.port.js";
 import type {
   CreateExpenseRuleDto,
   CreateOccurrenceDto,
   CreateSourceDto,
   CreateWorkspaceDto,
+  CancelOccurrenceDto,
   OccurrenceQueryDto,
   ReopenMonthDto,
   SettleOccurrenceDto,
+  UpdateExpenseRuleDto,
+  UpdateIncomeSourceDto,
   UpdateOccurrenceDto,
 } from "../infra/http/finance.dto.js";
 import type { HistoricalImportRequest } from "@saldo/contracts";
@@ -53,7 +45,8 @@ export class FinanceService {
       const sourceRows = new Set<string>();
       for (const row of input.rows) {
         const sourceRow = `${row.sourceSheet.trim().toLocaleLowerCase("pt-BR")}:${row.sourceCell.trim().toUpperCase()}`;
-        if (sourceRows.has(sourceRow)) throw new Error("A planilha possui uma linha repetida na prévia.");
+        if (sourceRows.has(sourceRow))
+          throw new Error("A planilha possui uma linha repetida na prévia.");
         sourceRows.add(sourceRow);
         validateCompetence(row.competence);
         dateOnlyToUtc(row.expectedDate);
@@ -65,7 +58,7 @@ export class FinanceService {
         if (amount <= 0n || settled < 0n || settled > amount) {
           throw new Error("Confira os valores de cada linha importada.");
         }
-        if ((settled > 0n) !== (row.settledOn !== null)) {
+        if (settled > 0n !== (row.settledOn !== null)) {
           throw new Error("Informe a data de pagamento somente para itens pagos.");
         }
         if (row.settledOn) {
@@ -85,7 +78,9 @@ export class FinanceService {
         }
       }
     } catch (error) {
-      throw new BadRequestException(error instanceof Error ? error.message : "Importação inválida.");
+      throw new BadRequestException(
+        error instanceof Error ? error.message : "Importação inválida.",
+      );
     }
     return this.repository.importHistorical(workspaceId, input, actor, requestId);
   }
@@ -95,13 +90,17 @@ export class FinanceService {
       parseMoneyToCents(input.openingBalance, true);
       if (input.startDate) dateOnlyToUtc(input.startDate);
     } catch (error) {
-      throw new BadRequestException(error instanceof Error ? error.message : "Saldo de abertura inválido.");
+      throw new BadRequestException(
+        error instanceof Error ? error.message : "Saldo de abertura inválido.",
+      );
     }
     return this.repository.createWorkspace(actor, input, requestId);
   }
 
   summary(workspaceId: string, competence: string) {
-    return this.validateCompetence(competence).then(() => this.repository.getSummary(workspaceId, competence));
+    return this.validateCompetence(competence).then(() =>
+      this.repository.getSummary(workspaceId, competence),
+    );
   }
 
   generateMonth(workspaceId: string, competence: string, actor: ActorIdentity, requestId: string) {
@@ -129,7 +128,9 @@ export class FinanceService {
         throw new Error("A data prevista deve pertencer à competência selecionada.");
       }
     } catch (error) {
-      throw new BadRequestException(error instanceof Error ? error.message : "Lançamento inválido.");
+      throw new BadRequestException(
+        error instanceof Error ? error.message : "Lançamento inválido.",
+      );
     }
     return this.repository.createOccurrence(workspaceId, input, actor, requestId);
   }
@@ -141,19 +142,113 @@ export class FinanceService {
     actor: ActorIdentity,
     requestId: string,
   ) {
+    if (
+      input.amount === undefined &&
+      input.expectedDate === undefined &&
+      input.description === undefined &&
+      input.category === undefined &&
+      input.fundingType === undefined &&
+      input.fundingSourceId === undefined
+    ) {
+      throw new BadRequestException("Informe ao menos um campo para alterar.");
+    }
     try {
+      if (input.description !== undefined && !input.description.trim()) {
+        throw new Error("Informe uma descrição para o lançamento.");
+      }
       if (input.amount !== undefined && parseMoneyToCents(input.amount) <= 0n) {
         throw new Error("O valor deve ser maior que zero.");
       }
       if (input.expectedDate) dateOnlyToUtc(input.expectedDate);
     } catch (error) {
-      throw new BadRequestException(error instanceof Error ? error.message : "Lançamento inválido.");
+      throw new BadRequestException(
+        error instanceof Error ? error.message : "Lançamento inválido.",
+      );
     }
     return this.repository.updateOccurrence(workspaceId, occurrenceId, input, actor, requestId);
   }
 
+  cancelOccurrence(
+    workspaceId: string,
+    occurrenceId: string,
+    input: CancelOccurrenceDto,
+    actor: ActorIdentity,
+    requestId: string,
+  ) {
+    return this.repository.cancelOccurrence(workspaceId, occurrenceId, input, actor, requestId);
+  }
+
   listRules(workspaceId: string) {
     return this.repository.listRules(workspaceId);
+  }
+
+  updateIncomeSource(
+    workspaceId: string,
+    sourceId: string,
+    input: UpdateIncomeSourceDto,
+    actor: ActorIdentity,
+    requestId: string,
+  ) {
+    this.assertCompetence(input.effectiveFrom);
+    if (
+      input.name === undefined &&
+      input.amount === undefined &&
+      input.expectedDay === undefined &&
+      input.category === undefined &&
+      input.active === undefined
+    ) {
+      throw new BadRequestException("Informe ao menos um campo para alterar.");
+    }
+    try {
+      if (input.name !== undefined && !input.name.trim()) {
+        throw new Error("Informe o nome da fonte de renda.");
+      }
+      if (input.amount !== undefined && parseMoneyToCents(input.amount) <= 0n) {
+        throw new Error("O valor deve ser maior que zero.");
+      }
+    } catch (error) {
+      throw new BadRequestException(
+        error instanceof Error ? error.message : "Fonte de renda inválida.",
+      );
+    }
+    return this.repository.updateIncomeSource(workspaceId, sourceId, input, actor, requestId);
+  }
+
+  updateExpenseRule(
+    workspaceId: string,
+    ruleId: string,
+    input: UpdateExpenseRuleDto,
+    actor: ActorIdentity,
+    requestId: string,
+  ) {
+    this.assertCompetence(input.effectiveFrom);
+    if (
+      input.name === undefined &&
+      input.category === undefined &&
+      input.amount === undefined &&
+      input.dueDay === undefined &&
+      input.fundingType === undefined &&
+      input.fundingSourceId === undefined &&
+      input.active === undefined
+    ) {
+      throw new BadRequestException("Informe ao menos um campo para alterar.");
+    }
+    try {
+      if (input.name !== undefined && !input.name.trim()) {
+        throw new Error("Informe o nome da regra de despesa.");
+      }
+      if (input.category !== undefined && !input.category.trim()) {
+        throw new Error("Informe a categoria da regra de despesa.");
+      }
+      if (input.amount !== undefined && parseMoneyToCents(input.amount) <= 0n) {
+        throw new Error("O valor deve ser maior que zero.");
+      }
+    } catch (error) {
+      throw new BadRequestException(
+        error instanceof Error ? error.message : "Conta recorrente inválida.",
+      );
+    }
+    return this.repository.updateExpenseRule(workspaceId, ruleId, input, actor, requestId);
   }
 
   createSource(
@@ -164,9 +259,12 @@ export class FinanceService {
   ) {
     try {
       this.assertCompetence(input.competence);
-      if (parseMoneyToCents(input.amount) <= 0n) throw new Error("O valor deve ser maior que zero.");
+      if (parseMoneyToCents(input.amount) <= 0n)
+        throw new Error("O valor deve ser maior que zero.");
     } catch (error) {
-      throw new BadRequestException(error instanceof Error ? error.message : "Fonte de receita inválida.");
+      throw new BadRequestException(
+        error instanceof Error ? error.message : "Fonte de receita inválida.",
+      );
     }
     return this.repository.createSource(workspaceId, input, actor, requestId);
   }
@@ -179,9 +277,12 @@ export class FinanceService {
   ) {
     try {
       this.assertCompetence(input.competence);
-      if (parseMoneyToCents(input.amount) <= 0n) throw new Error("O valor deve ser maior que zero.");
+      if (parseMoneyToCents(input.amount) <= 0n)
+        throw new Error("O valor deve ser maior que zero.");
     } catch (error) {
-      throw new BadRequestException(error instanceof Error ? error.message : "Conta recorrente inválida.");
+      throw new BadRequestException(
+        error instanceof Error ? error.message : "Conta recorrente inválida.",
+      );
     }
     return this.repository.createExpenseRule(workspaceId, input, actor, requestId);
   }
@@ -196,10 +297,13 @@ export class FinanceService {
   ) {
     const key = this.requireIdempotencyKey(idempotencyKey);
     try {
-      if (parseMoneyToCents(input.amount) <= 0n) throw new Error("O valor deve ser maior que zero.");
+      if (parseMoneyToCents(input.amount) <= 0n)
+        throw new Error("O valor deve ser maior que zero.");
       dateOnlyToUtc(input.settledOn);
     } catch (error) {
-      throw new BadRequestException(error instanceof Error ? error.message : "Movimentação inválida.");
+      throw new BadRequestException(
+        error instanceof Error ? error.message : "Movimentação inválida.",
+      );
     }
     return this.repository.settle(workspaceId, occurrenceId, input, key, actor, requestId);
   }
@@ -244,15 +348,24 @@ export class FinanceService {
     requestId: string,
   ) {
     this.assertCompetence(competence);
-    if (input.reason.trim().length < 2) throw new BadRequestException("Informe o motivo da reabertura.");
-    return this.repository.reopenMonth(workspaceId, competence, input.reason.trim(), actor, requestId);
+    if (input.reason.trim().length < 2)
+      throw new BadRequestException("Informe o motivo da reabertura.");
+    return this.repository.reopenMonth(
+      workspaceId,
+      competence,
+      input.reason.trim(),
+      actor,
+      requestId,
+    );
   }
 
   private assertCompetence(value: string): void {
     try {
       validateCompetence(value);
     } catch (error) {
-      throw new BadRequestException(error instanceof Error ? error.message : "Competência inválida.");
+      throw new BadRequestException(
+        error instanceof Error ? error.message : "Competência inválida.",
+      );
     }
   }
 

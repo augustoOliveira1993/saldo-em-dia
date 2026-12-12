@@ -29,3 +29,4 @@
 | T025 | Diagnosticar indisponibilidade do issuer OIDC e registrar falhas de início   | T007        | Concluída; Keycloak local iniciado e descoberta OIDC validada                               |
 | T026 | Documentar variáveis de ambiente em `.env.example`                           | T016        | Concluída em 2026-12-12                                                                      |
 | T027 | Aplicar migration SQLite pendente e restaurar seed demo                       | T005        | Concluída; tabela e membership demo confirmadas                                               |
+| T028 | Implementar edição e cancelamento seguros na API financeira                   | T008,T009   | Backend implementado; testes funcionais/unitários, typecheck, lint e OpenAPI passaram        |

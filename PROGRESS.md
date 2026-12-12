@@ -187,3 +187,13 @@ Criar a primeira conta pela tela de login e concluir o onboarding; antes de prod
 - Os logs mostraram que `memberships` não existia. O `.env` local usa SQLite e a migration inicial estava pendente; a inspeção somente leitura confirmou que o arquivo do banco ainda não tinha tabelas nem dados.
 - `pnpm --filter @saldo/api prisma:migrate:deploy` aplicou `20261209145309_init_sqlite`; `pnpm db:seed` restaurou o cenário demonstrativo de dezembro de 2026 no workspace `demo`.
 - Verificações: `prisma migrate status` informou schema atualizado; consulta SQLite somente leitura confirmou a tabela `memberships` e uma associação para `demo`/`demo-user`. Testes automatizados não foram executados.
+
+## Edição e cancelamento seguros — backend — 2026-12-12
+
+- Adicionei revisão por competência para fontes de renda e regras recorrentes, com controle otimista de versão, auditoria e atualização apenas dos planejamentos abertos e sem liquidação efetiva. Competências anteriores são rejeitadas como início de revisão.
+- Implementei edição de ocorrência, cancelamento lógico após estornos, consulta de cancelados em `status=all` e geração mensal baseada na revisão vigente. O histórico financeiro e movimentos originais permanecem no banco.
+- Incluí migrations PostgreSQL e SQLite, backfill de revisões legadas, relações de workspace, schemas Prisma, contratos compartilhados, endpoints Swagger, seed e testes funcionais.
+- Preparação executada antes do build: `pnpm install --frozen-lockfile`, `pnpm db:deploy`, `pnpm db:seed` e geração Prisma para SQLite.
+- Verificações: validação dos schemas Prisma PostgreSQL/SQLite; `pnpm --filter @saldo/api typecheck`; `pnpm --filter @saldo/api test:unit` (2 suítes, 5 testes); `pnpm --filter @saldo/api lint`; testes funcionais PostgreSQL (9 testes); `pnpm --filter @saldo/api contract:generate` (build da API e geração OpenAPI).
+- O Docker/Testcontainers não estava disponível. Os testes funcionais passaram com um PostgreSQL temporário isolado em `localhost:5433`; o serviço foi parado ao final. O diretório de dados temporário permaneceu em `%TEMP%`.
+- A etapa frontend está vinculada como dependência desta task backend no MCP.

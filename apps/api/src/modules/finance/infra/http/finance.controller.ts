@@ -28,6 +28,7 @@ import { FinanceService } from "../../application/finance.service.js";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import {
   CloseMonthDto,
+  CancelOccurrenceDto,
   CreateExpenseRuleDto,
   HistoricalImportDto,
   CreateOccurrenceDto,
@@ -39,6 +40,8 @@ import {
   ReverseMovementDto,
   SettleOccurrenceDto,
   UpdateOccurrenceDto,
+  UpdateExpenseRuleDto,
+  UpdateIncomeSourceDto,
 } from "./finance.dto.js";
 
 @ApiTags("session and workspaces")
@@ -147,6 +150,19 @@ export class FinanceController {
     return this.finance.updateOccurrence(workspaceId, occurrenceId, body, actor, request.id);
   }
 
+  @Post("occurrences/:occurrenceId/cancellation")
+  @WorkspaceRoles("OWNER", "EDITOR")
+  @ApiOkResponse({ description: "Cancela um planejamento sem apagar o histórico." })
+  cancelOccurrence(
+    @Param("workspaceId") workspaceId: string,
+    @Param("occurrenceId") occurrenceId: string,
+    @Body() body: CancelOccurrenceDto,
+    @Actor() actor: ActorIdentity,
+    @Req() request: RequestWithActor,
+  ) {
+    return this.finance.cancelOccurrence(workspaceId, occurrenceId, body, actor, request.id);
+  }
+
   @Get("income-sources")
   @ApiOkResponse()
   async listIncomeSources(@Param("workspaceId") workspaceId: string) {
@@ -165,6 +181,19 @@ export class FinanceController {
     return this.finance.createSource(workspaceId, body, actor, request.id);
   }
 
+  @Patch("income-sources/:sourceId")
+  @WorkspaceRoles("OWNER", "EDITOR")
+  @ApiOkResponse({ description: "Cria uma revisão efetiva para a fonte de renda." })
+  updateIncomeSource(
+    @Param("workspaceId") workspaceId: string,
+    @Param("sourceId") sourceId: string,
+    @Body() body: UpdateIncomeSourceDto,
+    @Actor() actor: ActorIdentity,
+    @Req() request: RequestWithActor,
+  ) {
+    return this.finance.updateIncomeSource(workspaceId, sourceId, body, actor, request.id);
+  }
+
   @Get("expense-rules")
   @ApiOkResponse()
   async listExpenseRules(@Param("workspaceId") workspaceId: string) {
@@ -181,6 +210,19 @@ export class FinanceController {
     @Req() request: RequestWithActor,
   ) {
     return this.finance.createExpenseRule(workspaceId, body, actor, request.id);
+  }
+
+  @Patch("expense-rules/:ruleId")
+  @WorkspaceRoles("OWNER", "EDITOR")
+  @ApiOkResponse({ description: "Cria uma revisão efetiva para a regra de despesa." })
+  updateExpenseRule(
+    @Param("workspaceId") workspaceId: string,
+    @Param("ruleId") ruleId: string,
+    @Body() body: UpdateExpenseRuleDto,
+    @Actor() actor: ActorIdentity,
+    @Req() request: RequestWithActor,
+  ) {
+    return this.finance.updateExpenseRule(workspaceId, ruleId, body, actor, request.id);
   }
 
   @Post("occurrences/:occurrenceId/settlements")

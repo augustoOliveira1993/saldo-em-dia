@@ -13,6 +13,8 @@ import type {
   HistoricalImportResult,
   MovementList,
   MonthSummary,
+  IncomeSource as IncomeSourceContract,
+  ExpenseRule as ExpenseRuleContract,
   Occurrence,
   OccurrenceList,
   Session,
@@ -49,8 +51,11 @@ import type {
   CreateOccurrenceDto,
   CreateSourceDto,
   CreateWorkspaceDto,
+  CancelOccurrenceDto,
   OccurrenceQueryDto,
   SettleOccurrenceDto,
+  UpdateExpenseRuleDto,
+  UpdateIncomeSourceDto,
   UpdateOccurrenceDto,
 } from "../http/finance.dto.js";
 
@@ -133,7 +138,10 @@ export class PrismaFinanceRepository implements FinanceRepository {
     );
     const totals = {
       availableNow: centsToMoney(
-        workspaces.reduce((sum, workspace) => sum + parseMoneyToCents(workspace.availableNow, true), 0n),
+        workspaces.reduce(
+          (sum, workspace) => sum + parseMoneyToCents(workspace.availableNow, true),
+          0n,
+        ),
       ),
     };
     return { competence, totals, workspaces };
@@ -169,23 +177,32 @@ export class PrismaFinanceRepository implements FinanceRepository {
           let created = 0;
           let skipped = 0;
           const today = dateInTimezone(new Date(), workspace.timezone);
-          const normalizedFileName = input.sourceFileName.trim().normalize("NFC").toLocaleLowerCase("pt-BR");
+          const normalizedFileName = input.sourceFileName
+            .trim()
+            .normalize("NFC")
+            .toLocaleLowerCase("pt-BR");
           for (const row of input.rows) {
             await this.assertMonthOpen(tx, workspaceId, row.competence);
-            const sourceIdentity = [normalizedFileName, row.sourceSheet.trim().normalize("NFC").toLocaleLowerCase("pt-BR"), row.sourceCell.trim().toUpperCase()].join("|");
+            const sourceIdentity = [
+              normalizedFileName,
+              row.sourceSheet.trim().normalize("NFC").toLocaleLowerCase("pt-BR"),
+              row.sourceCell.trim().toUpperCase(),
+            ].join("|");
             const importSourceKey = this.hash(sourceIdentity);
-            const rowHash = this.hash(JSON.stringify({
-              kind: row.kind,
-              competence: row.competence,
-              description: row.description.trim(),
-              category: row.category?.trim() || null,
-              amount: centsToMoney(parseMoneyToCents(row.amount)),
-              expectedDate: row.expectedDate,
-              settledAmount: centsToMoney(parseMoneyToCents(row.settledAmount, true)),
-              settledOn: row.settledOn,
-              fundingType: row.fundingType ?? null,
-              fundingSourceId: row.fundingSourceId ?? null,
-            }));
+            const rowHash = this.hash(
+              JSON.stringify({
+                kind: row.kind,
+                competence: row.competence,
+                description: row.description.trim(),
+                category: row.category?.trim() || null,
+                amount: centsToMoney(parseMoneyToCents(row.amount)),
+                expectedDate: row.expectedDate,
+                settledAmount: centsToMoney(parseMoneyToCents(row.settledAmount, true)),
+                settledOn: row.settledOn,
+                fundingType: row.fundingType ?? null,
+                fundingSourceId: row.fundingSourceId ?? null,
+              }),
+            );
             const existingImport = await tx.monthlyOccurrence.findUnique({
               where: { workspaceId_importSourceKey: { workspaceId, importSourceKey } },
               select: { importHash: true },
@@ -221,7 +238,9 @@ export class PrismaFinanceRepository implements FinanceRepository {
               );
             }
             if (settledDate && row.settledOn! > today) {
-              throw new BadRequestException("Data de recebimento/pagamento futuro não é permitida.");
+              throw new BadRequestException(
+                "Data de recebimento/pagamento futuro não é permitida.",
+              );
             }
             const funding =
               row.kind === OccurrenceKind.EXPENSE
@@ -230,6 +249,7 @@ export class PrismaFinanceRepository implements FinanceRepository {
                     workspaceId,
                     row.fundingType,
                     row.fundingSourceId,
+                    row.competence,
                   )
                 : { fundingType: ExpenseFundingType.UNSPECIFIED, fundingSourceId: null };
             const occurrence = await tx.monthlyOccurrence.create({
@@ -248,10 +268,18 @@ export class PrismaFinanceRepository implements FinanceRepository {
               },
               select: { id: true },
             });
-            await this.audit(tx, workspaceId, actor.id, "occurrence.imported", occurrence.id, requestId, {
-              sourceSheet: row.sourceSheet,
-              sourceCell: row.sourceCell,
-            });
+            await this.audit(
+              tx,
+              workspaceId,
+              actor.id,
+              "occurrence.imported",
+              occurrence.id,
+              requestId,
+              {
+                sourceSheet: row.sourceSheet,
+                sourceCell: row.sourceCell,
+              },
+            );
 
             if (settledCents > 0n && settledDate) {
               const movementKey = `import:${importSourceKey}:settlement`;
@@ -271,10 +299,18 @@ export class PrismaFinanceRepository implements FinanceRepository {
                 },
                 select: { id: true },
               });
-              await this.audit(tx, workspaceId, actor.id, "settlement.recorded", movement.id, requestId, {
-                kind: row.kind,
-                imported: true,
-              });
+              await this.audit(
+                tx,
+                workspaceId,
+                actor.id,
+                "settlement.recorded",
+                movement.id,
+                requestId,
+                {
+                  kind: row.kind,
+                  imported: true,
+                },
+              );
             }
             created += 1;
           }
@@ -295,17 +331,43 @@ export class PrismaFinanceRepository implements FinanceRepository {
       this.prisma.$transaction(async (tx) => {
         await this.lockWorkspace(tx, workspaceId);
         await this.assertMonthOpen(tx, workspaceId, competence);
-        const [sources, rules] = await Promise.all([
-          tx.incomeSource.findMany({ where: { workspaceId, active: true } }),
-          tx.expenseRule.findMany({ where: { workspaceId, active: true } }),
+        const [sourceRows, ruleRows] = await Promise.all([
+          tx.incomeSource.findMany({
+            where: { workspaceId },
+            include: {
+              revisions: {
+                where: { effectiveFrom: { lte: competence } },
+                orderBy: [{ effectiveFrom: "desc" }, { version: "desc" }],
+                take: 1,
+              },
+            },
+          }),
+          tx.expenseRule.findMany({
+            where: { workspaceId },
+            include: {
+              revisions: {
+                where: { effectiveFrom: { lte: competence } },
+                orderBy: [{ effectiveFrom: "desc" }, { version: "desc" }],
+                take: 1,
+              },
+            },
+          }),
         ]);
+        const sources = sourceRows.flatMap((source) => {
+          const revision = source.revisions[0];
+          return revision?.active ? [{ source, revision }] : [];
+        });
+        const rules = ruleRows.flatMap((rule) => {
+          const revision = rule.revisions[0];
+          return revision?.active ? [{ rule, revision }] : [];
+        });
         const [existingIncomeOccurrences, existingExpenseOccurrences] = await Promise.all([
           sources.length > 0
             ? tx.monthlyOccurrence.findMany({
                 where: {
                   workspaceId,
                   competence,
-                  incomeSourceId: { in: sources.map((source) => source.id) },
+                  incomeSourceId: { in: sources.map(({ source }) => source.id) },
                 },
                 select: { incomeSourceId: true },
               })
@@ -315,7 +377,7 @@ export class PrismaFinanceRepository implements FinanceRepository {
                 where: {
                   workspaceId,
                   competence,
-                  expenseRuleId: { in: rules.map((rule) => rule.id) },
+                  expenseRuleId: { in: rules.map(({ rule }) => rule.id) },
                 },
                 select: { expenseRuleId: true },
               })
@@ -327,21 +389,23 @@ export class PrismaFinanceRepository implements FinanceRepository {
         const existingExpenseRuleIds = new Set(
           existingExpenseOccurrences.map((occurrence) => occurrence.expenseRuleId),
         );
-        const missingSources = sources.filter((source) => !existingIncomeSourceIds.has(source.id));
-        const missingRules = rules.filter((rule) => !existingExpenseRuleIds.has(rule.id));
+        const missingSources = sources.filter(
+          ({ source }) => !existingIncomeSourceIds.has(source.id),
+        );
+        const missingRules = rules.filter(({ rule }) => !existingExpenseRuleIds.has(rule.id));
 
         let count = 0;
         if (missingSources.length > 0) {
           count += (
             await tx.monthlyOccurrence.createMany({
-              data: missingSources.map((source) => ({
+              data: missingSources.map(({ source, revision }) => ({
                 workspaceId,
                 kind: OccurrenceKind.INCOME,
                 competence,
-                description: source.name,
-                category: source.category,
-                expectedCents: source.expectedCents,
-                expectedDate: dateOnlyToUtc(dayForCompetence(competence, source.expectedDay)),
+                description: revision.name,
+                category: revision.category,
+                expectedCents: revision.expectedCents,
+                expectedDate: dateOnlyToUtc(dayForCompetence(competence, revision.expectedDay)),
                 incomeSourceId: source.id,
                 recurring: true,
               })),
@@ -351,17 +415,17 @@ export class PrismaFinanceRepository implements FinanceRepository {
         if (missingRules.length > 0) {
           count += (
             await tx.monthlyOccurrence.createMany({
-              data: missingRules.map((rule) => ({
+              data: missingRules.map(({ rule, revision }) => ({
                 workspaceId,
                 kind: OccurrenceKind.EXPENSE,
                 competence,
-                description: rule.name,
-                category: rule.category,
-                expectedCents: rule.expectedCents,
-                expectedDate: dateOnlyToUtc(dayForCompetence(competence, rule.dueDay)),
+                description: revision.name,
+                category: revision.category,
+                expectedCents: revision.expectedCents,
+                expectedDate: dateOnlyToUtc(dayForCompetence(competence, revision.dueDay)),
                 expenseRuleId: rule.id,
-                fundingType: rule.fundingType,
-                fundingSourceId: rule.fundingSourceId,
+                fundingType: revision.fundingType,
+                fundingSourceId: revision.fundingSourceId,
                 recurring: true,
               })),
             })
@@ -401,6 +465,7 @@ export class PrismaFinanceRepository implements FinanceRepository {
     const items = page
       .map((row) => serializeOccurrence(row as OccurrenceWithMovements))
       .filter((item) => {
+        if (query.status === "all") return true;
         if (query.status === "open") return item.status === "PLANNED" || item.status === "PARTIAL";
         if (query.status === "done") return item.status === "SETTLED";
         return item.status !== "CANCELLED";
@@ -434,6 +499,7 @@ export class PrismaFinanceRepository implements FinanceRepository {
               workspaceId,
               input.fundingType,
               input.fundingSourceId,
+              input.competence,
             )
           : { fundingType: ExpenseFundingType.UNSPECIFIED, fundingSourceId: null };
       const row = await tx.monthlyOccurrence.create({
@@ -466,13 +532,21 @@ export class PrismaFinanceRepository implements FinanceRepository {
       await this.lockWorkspace(tx, workspaceId);
       const row = await tx.monthlyOccurrence.findFirst({
         where: { id: occurrenceId, workspaceId },
-        include: { movements: true, fundingSource: { select: { name: true } } },
+        include: {
+          movements: { include: { reversedBy: true } },
+          fundingSource: { select: { name: true } },
+        },
       });
       if (!row) throw new NotFoundException("Lançamento não encontrado.");
+      if (row.cancelledAt) throw new ConflictException("Este lançamento foi cancelado.");
       await this.assertMonthOpen(tx, workspaceId, row.competence);
-      if (row.movements.length > 0) {
+      if (
+        row.movements.some(
+          (movement) => movement.kind === MovementKind.SETTLEMENT && !movement.reversedBy,
+        )
+      ) {
         throw new ConflictException(
-          "Estorne ou conclua os movimentos antes de ajustar o planejamento.",
+          "Estorne as liquidações efetivas antes de ajustar o planejamento.",
         );
       }
       if (row.version !== input.version)
@@ -482,6 +556,23 @@ export class PrismaFinanceRepository implements FinanceRepository {
           "A data prevista deve permanecer na competência do lançamento.",
         );
       }
+      if (row.kind === OccurrenceKind.INCOME && (input.fundingType || input.fundingSourceId)) {
+        throw new BadRequestException("Origem de pagamento só pode ser alterada em uma despesa.");
+      }
+      const funding =
+        row.kind === OccurrenceKind.EXPENSE &&
+        (input.fundingType !== undefined || input.fundingSourceId !== undefined)
+          ? await this.resolveExpenseFunding(
+              tx,
+              workspaceId,
+              input.fundingType ?? (input.fundingSourceId ? "INCOME_SOURCE" : undefined),
+              input.fundingSourceId ??
+                (input.fundingType === "SHARED" || input.fundingType === "UNSPECIFIED"
+                  ? undefined
+                  : (row.fundingSourceId ?? undefined)),
+              row.competence,
+            )
+          : undefined;
 
       const changed = await tx.monthlyOccurrence.updateMany({
         where: { id: occurrenceId, workspaceId, version: input.version },
@@ -489,6 +580,8 @@ export class PrismaFinanceRepository implements FinanceRepository {
           ...(input.amount ? { expectedCents: this.moneyCents(input.amount) } : {}),
           ...(input.expectedDate ? { expectedDate: dateOnlyToUtc(input.expectedDate) } : {}),
           ...(input.description ? { description: input.description.trim() } : {}),
+          ...(input.category !== undefined ? { category: input.category.trim() || null } : {}),
+          ...(funding ? funding : {}),
           version: { increment: 1 },
         },
       });
@@ -496,19 +589,87 @@ export class PrismaFinanceRepository implements FinanceRepository {
         throw new ConflictException("Este lançamento foi alterado. Atualize os dados.");
       const updated = await tx.monthlyOccurrence.findUniqueOrThrow({
         where: { id: occurrenceId },
-        include: { movements: true, fundingSource: { select: { name: true } } },
+        include: {
+          movements: { include: { reversedBy: true } },
+          fundingSource: { select: { name: true } },
+        },
       });
       await this.audit(tx, workspaceId, actor.id, "occurrence.updated", occurrenceId, requestId);
       return serializeOccurrence(updated as OccurrenceWithMovements);
     });
   }
 
+  async cancelOccurrence(
+    workspaceId: string,
+    occurrenceId: string,
+    input: CancelOccurrenceDto,
+    actor: ActorIdentity,
+    requestId: string,
+  ): Promise<Occurrence> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockWorkspace(tx, workspaceId);
+      const row = await tx.monthlyOccurrence.findFirst({
+        where: { id: occurrenceId, workspaceId },
+        include: {
+          movements: { include: { reversedBy: true } },
+          fundingSource: { select: { name: true } },
+        },
+      });
+      if (!row) throw new NotFoundException("Lançamento não encontrado.");
+      if (row.cancelledAt) throw new ConflictException("Este lançamento já foi cancelado.");
+      await this.assertMonthOpen(tx, workspaceId, row.competence);
+      if (row.version !== input.version) {
+        throw new ConflictException("Este lançamento foi alterado. Atualize os dados.");
+      }
+      if (
+        row.movements.some(
+          (movement) => movement.kind === MovementKind.SETTLEMENT && !movement.reversedBy,
+        )
+      ) {
+        throw new ConflictException(
+          "Estorne as liquidações efetivas antes de cancelar este lançamento.",
+        );
+      }
+      const changed = await tx.monthlyOccurrence.updateMany({
+        where: { id: occurrenceId, workspaceId, version: input.version, cancelledAt: null },
+        data: { cancelledAt: new Date(), version: { increment: 1 } },
+      });
+      if (changed.count !== 1) {
+        throw new ConflictException("Este lançamento foi alterado. Atualize os dados.");
+      }
+      const cancelled = await tx.monthlyOccurrence.findUniqueOrThrow({
+        where: { id: occurrenceId },
+        include: {
+          movements: { include: { reversedBy: true } },
+          fundingSource: { select: { name: true } },
+        },
+      });
+      await this.audit(tx, workspaceId, actor.id, "occurrence.cancelled", occurrenceId, requestId);
+      return serializeOccurrence(cancelled as OccurrenceWithMovements);
+    });
+  }
+
   async listRules(workspaceId: string) {
     const [incomes, expenses] = await Promise.all([
-      this.prisma.incomeSource.findMany({ where: { workspaceId }, orderBy: { createdAt: "asc" } }),
+      this.prisma.incomeSource.findMany({
+        where: { workspaceId },
+        include: {
+          revisions: {
+            orderBy: [{ effectiveFrom: "desc" }, { version: "desc" }],
+            take: 1,
+          },
+        },
+        orderBy: { createdAt: "asc" },
+      }),
       this.prisma.expenseRule.findMany({
         where: { workspaceId },
-        include: { fundingSource: { select: { name: true } } },
+        include: {
+          fundingSource: { select: { name: true } },
+          revisions: {
+            orderBy: [{ effectiveFrom: "desc" }, { version: "desc" }],
+            take: 1,
+          },
+        },
         orderBy: { dueDay: "asc" },
       }),
     ]);
@@ -520,6 +681,8 @@ export class PrismaFinanceRepository implements FinanceRepository {
         expectedDay: item.expectedDay,
         category: item.category,
         active: item.active,
+        version: item.version,
+        effectiveFrom: item.revisions[0]?.effectiveFrom ?? "0001-01",
       })),
       expenses: expenses.map((item) => ({
         id: item.id,
@@ -528,11 +691,288 @@ export class PrismaFinanceRepository implements FinanceRepository {
         dueDay: item.dueDay,
         category: item.category,
         active: item.active,
+        version: item.version,
+        effectiveFrom: item.revisions[0]?.effectiveFrom ?? "0001-01",
         fundingType: item.fundingType,
         fundingSourceId: item.fundingSourceId,
         fundingSourceName: item.fundingSource?.name ?? null,
       })),
     };
+  }
+
+  async updateIncomeSource(
+    workspaceId: string,
+    sourceId: string,
+    input: UpdateIncomeSourceDto,
+    actor: ActorIdentity,
+    requestId: string,
+  ): Promise<IncomeSourceContract> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockWorkspace(tx, workspaceId);
+      await this.assertRecurringEffectiveFrom(tx, workspaceId, input.effectiveFrom);
+      await this.assertMonthOpen(tx, workspaceId, input.effectiveFrom);
+      const source = await tx.incomeSource.findFirst({ where: { id: sourceId, workspaceId } });
+      if (!source) throw new NotFoundException("Fonte de renda não encontrada.");
+      if (source.version !== input.version) {
+        throw new ConflictException("Esta fonte foi alterada. Atualize os dados.");
+      }
+      const previous = await tx.incomeSourceRevision.findFirst({
+        where: {
+          workspaceId,
+          incomeSourceId: sourceId,
+          effectiveFrom: { lte: input.effectiveFrom },
+        },
+        orderBy: [{ effectiveFrom: "desc" }, { version: "desc" }],
+      });
+      if (!previous) {
+        throw new ConflictException("A competência informada é anterior à criação desta fonte.");
+      }
+      const version = source.version + 1;
+      const revision = await tx.incomeSourceRevision.create({
+        data: {
+          workspaceId,
+          incomeSourceId: sourceId,
+          version,
+          effectiveFrom: input.effectiveFrom,
+          name: input.name?.trim() ?? previous.name,
+          expectedCents: input.amount ? this.moneyCents(input.amount) : previous.expectedCents,
+          expectedDay: input.expectedDay ?? previous.expectedDay,
+          category: input.category?.trim() ?? previous.category,
+          active: input.active ?? previous.active,
+          createdBy: actor.id,
+        },
+      });
+      const nextRevision = await tx.incomeSourceRevision.findFirst({
+        where: {
+          workspaceId,
+          incomeSourceId: sourceId,
+          effectiveFrom: { gt: input.effectiveFrom },
+        },
+        orderBy: [{ effectiveFrom: "asc" }, { version: "asc" }],
+        select: { effectiveFrom: true },
+      });
+      const latest = await tx.incomeSourceRevision.findFirstOrThrow({
+        where: { workspaceId, incomeSourceId: sourceId },
+        orderBy: [{ effectiveFrom: "desc" }, { version: "desc" }],
+      });
+      const parentUpdate = await tx.incomeSource.updateMany({
+        where: { id: sourceId, workspaceId, version: input.version },
+        data: {
+          name: latest.name,
+          expectedCents: latest.expectedCents,
+          expectedDay: latest.expectedDay,
+          category: latest.category,
+          active: latest.active,
+          version: { increment: 1 },
+        },
+      });
+      if (parentUpdate.count !== 1) {
+        throw new ConflictException("Esta fonte foi alterada. Atualize os dados.");
+      }
+
+      const range = {
+        gte: input.effectiveFrom,
+        ...(nextRevision ? { lt: nextRevision.effectiveFrom } : {}),
+      };
+      const closedMonths = await tx.monthClose.findMany({
+        where: { workspaceId, status: MonthCloseStatus.CLOSED, competence: range },
+        select: { competence: true },
+      });
+      const closedCompetences = new Set(closedMonths.map((month) => month.competence));
+      const occurrences = await tx.monthlyOccurrence.findMany({
+        where: { workspaceId, incomeSourceId: sourceId, competence: range, cancelledAt: null },
+        include: { movements: { include: { reversedBy: true } } },
+      });
+      let updatedOccurrences = 0;
+      for (const occurrence of occurrences) {
+        if (closedCompetences.has(occurrence.competence)) continue;
+        if (
+          occurrence.movements.some(
+            (movement) => movement.kind === MovementKind.SETTLEMENT && !movement.reversedBy,
+          )
+        ) {
+          continue;
+        }
+        const changed = await tx.monthlyOccurrence.updateMany({
+          where: { id: occurrence.id, workspaceId, version: occurrence.version, cancelledAt: null },
+          data: {
+            description: revision.name,
+            category: revision.category,
+            expectedCents: revision.expectedCents,
+            expectedDate: dateOnlyToUtc(
+              dayForCompetence(occurrence.competence, revision.expectedDay),
+            ),
+            version: { increment: 1 },
+          },
+        });
+        if (changed.count !== 1) {
+          throw new ConflictException(
+            "Uma ocorrência foi alterada durante a revisão. Atualize os dados.",
+          );
+        }
+        updatedOccurrences += 1;
+      }
+      await this.audit(tx, workspaceId, actor.id, "income-source.revised", sourceId, requestId, {
+        version,
+        effectiveFrom: input.effectiveFrom,
+        updatedOccurrences,
+      });
+      return {
+        id: sourceId,
+        name: latest.name,
+        amount: centsToMoney(latest.expectedCents),
+        expectedDay: latest.expectedDay,
+        category: latest.category,
+        active: latest.active,
+        version,
+        effectiveFrom: latest.effectiveFrom,
+      };
+    });
+  }
+
+  async updateExpenseRule(
+    workspaceId: string,
+    ruleId: string,
+    input: UpdateExpenseRuleDto,
+    actor: ActorIdentity,
+    requestId: string,
+  ): Promise<ExpenseRuleContract> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockWorkspace(tx, workspaceId);
+      await this.assertRecurringEffectiveFrom(tx, workspaceId, input.effectiveFrom);
+      await this.assertMonthOpen(tx, workspaceId, input.effectiveFrom);
+      const rule = await tx.expenseRule.findFirst({ where: { id: ruleId, workspaceId } });
+      if (!rule) throw new NotFoundException("Regra recorrente não encontrada.");
+      if (rule.version !== input.version) {
+        throw new ConflictException("Esta regra foi alterada. Atualize os dados.");
+      }
+      const previous = await tx.expenseRuleRevision.findFirst({
+        where: { workspaceId, expenseRuleId: ruleId, effectiveFrom: { lte: input.effectiveFrom } },
+        orderBy: [{ effectiveFrom: "desc" }, { version: "desc" }],
+      });
+      if (!previous) {
+        throw new ConflictException("A competência informada é anterior à criação desta regra.");
+      }
+      const funding =
+        input.fundingType !== undefined || input.fundingSourceId !== undefined
+          ? await this.resolveExpenseFunding(
+              tx,
+              workspaceId,
+              input.fundingType ?? (input.fundingSourceId ? "INCOME_SOURCE" : undefined),
+              input.fundingSourceId ??
+                (input.fundingType === "SHARED" || input.fundingType === "UNSPECIFIED"
+                  ? undefined
+                  : (previous.fundingSourceId ?? undefined)),
+              input.effectiveFrom,
+            )
+          : { fundingType: previous.fundingType, fundingSourceId: previous.fundingSourceId };
+      const version = rule.version + 1;
+      const revision = await tx.expenseRuleRevision.create({
+        data: {
+          workspaceId,
+          expenseRuleId: ruleId,
+          version,
+          effectiveFrom: input.effectiveFrom,
+          name: input.name?.trim() ?? previous.name,
+          category: input.category?.trim() ?? previous.category,
+          expectedCents: input.amount ? this.moneyCents(input.amount) : previous.expectedCents,
+          dueDay: input.dueDay ?? previous.dueDay,
+          ...funding,
+          active: input.active ?? previous.active,
+          createdBy: actor.id,
+        },
+      });
+      const nextRevision = await tx.expenseRuleRevision.findFirst({
+        where: { workspaceId, expenseRuleId: ruleId, effectiveFrom: { gt: input.effectiveFrom } },
+        orderBy: [{ effectiveFrom: "asc" }, { version: "asc" }],
+        select: { effectiveFrom: true },
+      });
+      const latest = await tx.expenseRuleRevision.findFirstOrThrow({
+        where: { workspaceId, expenseRuleId: ruleId },
+        orderBy: [{ effectiveFrom: "desc" }, { version: "desc" }],
+      });
+      const parentUpdate = await tx.expenseRule.updateMany({
+        where: { id: ruleId, workspaceId, version: input.version },
+        data: {
+          name: latest.name,
+          category: latest.category,
+          expectedCents: latest.expectedCents,
+          dueDay: latest.dueDay,
+          fundingType: latest.fundingType,
+          fundingSourceId: latest.fundingSourceId,
+          active: latest.active,
+          version: { increment: 1 },
+        },
+      });
+      if (parentUpdate.count !== 1) {
+        throw new ConflictException("Esta regra foi alterada. Atualize os dados.");
+      }
+
+      const range = {
+        gte: input.effectiveFrom,
+        ...(nextRevision ? { lt: nextRevision.effectiveFrom } : {}),
+      };
+      const closedMonths = await tx.monthClose.findMany({
+        where: { workspaceId, status: MonthCloseStatus.CLOSED, competence: range },
+        select: { competence: true },
+      });
+      const closedCompetences = new Set(closedMonths.map((month) => month.competence));
+      const occurrences = await tx.monthlyOccurrence.findMany({
+        where: { workspaceId, expenseRuleId: ruleId, competence: range, cancelledAt: null },
+        include: { movements: { include: { reversedBy: true } } },
+      });
+      let updatedOccurrences = 0;
+      for (const occurrence of occurrences) {
+        if (closedCompetences.has(occurrence.competence)) continue;
+        if (
+          occurrence.movements.some(
+            (movement) => movement.kind === MovementKind.SETTLEMENT && !movement.reversedBy,
+          )
+        ) {
+          continue;
+        }
+        const changed = await tx.monthlyOccurrence.updateMany({
+          where: { id: occurrence.id, workspaceId, version: occurrence.version, cancelledAt: null },
+          data: {
+            description: revision.name,
+            category: revision.category,
+            expectedCents: revision.expectedCents,
+            expectedDate: dateOnlyToUtc(dayForCompetence(occurrence.competence, revision.dueDay)),
+            fundingType: revision.fundingType,
+            fundingSourceId: revision.fundingSourceId,
+            version: { increment: 1 },
+          },
+        });
+        if (changed.count !== 1) {
+          throw new ConflictException(
+            "Uma ocorrência foi alterada durante a revisão. Atualize os dados.",
+          );
+        }
+        updatedOccurrences += 1;
+      }
+      await this.audit(tx, workspaceId, actor.id, "expense-rule.revised", ruleId, requestId, {
+        version,
+        effectiveFrom: input.effectiveFrom,
+        updatedOccurrences,
+      });
+      const updatedRule = await tx.expenseRule.findFirstOrThrow({
+        where: { id: ruleId, workspaceId },
+        include: { fundingSource: { select: { name: true } } },
+      });
+      return {
+        id: ruleId,
+        name: updatedRule.name,
+        amount: centsToMoney(updatedRule.expectedCents),
+        dueDay: updatedRule.dueDay,
+        category: updatedRule.category,
+        active: updatedRule.active,
+        version: updatedRule.version,
+        effectiveFrom: latest.effectiveFrom,
+        fundingType: updatedRule.fundingType,
+        fundingSourceId: updatedRule.fundingSourceId,
+        fundingSourceName: updatedRule.fundingSource?.name ?? null,
+      };
+    });
   }
 
   async createSource(
@@ -551,6 +991,20 @@ export class PrismaFinanceRepository implements FinanceRepository {
           expectedCents: this.moneyCents(input.amount),
           expectedDay: input.expectedDay,
           category: input.category?.trim() || "Salário",
+        },
+      });
+      await tx.incomeSourceRevision.create({
+        data: {
+          workspaceId,
+          incomeSourceId: source.id,
+          version: source.version,
+          effectiveFrom: input.competence,
+          name: source.name,
+          expectedCents: source.expectedCents,
+          expectedDay: source.expectedDay,
+          category: source.category,
+          active: source.active,
+          createdBy: actor.id,
         },
       });
       const occurrence = await tx.monthlyOccurrence.create({
@@ -586,6 +1040,7 @@ export class PrismaFinanceRepository implements FinanceRepository {
         workspaceId,
         input.fundingType,
         input.fundingSourceId,
+        input.competence,
       );
       const rule = await tx.expenseRule.create({
         data: {
@@ -595,6 +1050,22 @@ export class PrismaFinanceRepository implements FinanceRepository {
           expectedCents: this.moneyCents(input.amount),
           dueDay: input.dueDay,
           ...funding,
+        },
+      });
+      await tx.expenseRuleRevision.create({
+        data: {
+          workspaceId,
+          expenseRuleId: rule.id,
+          version: rule.version,
+          effectiveFrom: input.competence,
+          name: rule.name,
+          category: rule.category,
+          expectedCents: rule.expectedCents,
+          dueDay: rule.dueDay,
+          fundingType: rule.fundingType,
+          fundingSourceId: rule.fundingSourceId,
+          active: rule.active,
+          createdBy: actor.id,
         },
       });
       const occurrence = await tx.monthlyOccurrence.create({
@@ -1066,6 +1537,24 @@ export class PrismaFinanceRepository implements FinanceRepository {
     }
   }
 
+  private async assertRecurringEffectiveFrom(
+    client: FinanceClient,
+    workspaceId: string,
+    competence: string,
+  ): Promise<void> {
+    const workspace = await client.financialWorkspace.findUnique({
+      where: { id: workspaceId },
+      select: { timezone: true },
+    });
+    if (!workspace) throw new NotFoundException("Espaço financeiro não encontrado.");
+    const currentCompetence = dateInTimezone(new Date(), workspace.timezone).slice(0, 7);
+    if (competence < currentCompetence) {
+      throw new BadRequestException(
+        "A competência efetiva precisa ser a atual ou uma competência futura.",
+      );
+    }
+  }
+
   private async withSerializationRetry<T>(operation: () => Promise<T>): Promise<T> {
     for (let attempt = 0; ; attempt += 1) {
       try {
@@ -1141,8 +1630,9 @@ export class PrismaFinanceRepository implements FinanceRepository {
   private async resolveExpenseFunding(
     tx: FinanceClient,
     workspaceId: string,
-    fundingType: "SHARED" | "INCOME_SOURCE" | undefined,
-    fundingSourceId?: string,
+    fundingType: "UNSPECIFIED" | "SHARED" | "INCOME_SOURCE" | undefined,
+    fundingSourceId: string | undefined,
+    competence: string,
   ): Promise<{ fundingType: ExpenseFundingType; fundingSourceId: string | null }> {
     if (fundingType === "SHARED") {
       if (fundingSourceId) {
@@ -1158,10 +1648,18 @@ export class PrismaFinanceRepository implements FinanceRepository {
         throw new BadRequestException("Selecione o salário que pagará esta conta.");
       }
       const source = await tx.incomeSource.findFirst({
-        where: { id: fundingSourceId, workspaceId, active: true },
-        select: { id: true },
+        where: { id: fundingSourceId, workspaceId },
+        include: {
+          revisions: {
+            where: { effectiveFrom: { lte: competence } },
+            orderBy: [{ effectiveFrom: "desc" }, { version: "desc" }],
+            take: 1,
+          },
+        },
       });
-      if (!source) throw new NotFoundException("Fonte de renda não encontrada.");
+      if (!source || !source.revisions[0]?.active) {
+        throw new NotFoundException("Fonte de renda não encontrada ou inativa nesta competência.");
+      }
       return { fundingType: ExpenseFundingType.INCOME_SOURCE, fundingSourceId: source.id };
     }
 

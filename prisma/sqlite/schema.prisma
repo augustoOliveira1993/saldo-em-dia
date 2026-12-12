@@ -101,12 +101,15 @@ model IncomeSource {
   expectedDay      Int
   category         String             @default("Salário")
   active           Boolean            @default(true)
+  version          Int                @default(1)
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
   workspace        FinancialWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   occurrences      MonthlyOccurrence[] @relation("IncomeOccurrence")
   expenseRules     ExpenseRule[]       @relation("ExpenseRuleFunding")
+  expenseRuleRevisions ExpenseRuleRevision[] @relation("ExpenseRuleRevisionFunding")
   fundedExpenses   MonthlyOccurrence[] @relation("OccurrenceFunding")
+  revisions        IncomeSourceRevision[]
 
   @@index([workspaceId, active])
   @@unique([workspaceId, id])
@@ -123,15 +126,62 @@ model ExpenseRule {
   fundingType     ExpenseFundingType @default(UNSPECIFIED)
   fundingSourceId String?
   active          Boolean            @default(true)
+  version         Int                @default(1)
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
   workspace       FinancialWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   occurrences     MonthlyOccurrence[]
   fundingSource   IncomeSource?      @relation("ExpenseRuleFunding", fields: [workspaceId, fundingSourceId], references: [workspaceId, id], onDelete: Restrict)
+  revisions       ExpenseRuleRevision[]
 
+  @@unique([workspaceId, id])
   @@index([workspaceId, active])
   @@index([workspaceId, fundingSourceId])
   @@map("expense_rules")
+}
+
+model IncomeSourceRevision {
+  id             String       @id @default(cuid())
+  workspaceId    String
+  incomeSourceId String
+  version        Int
+  effectiveFrom  String
+  name           String
+  expectedCents  BigInt
+  expectedDay    Int
+  category       String       @default("Salário")
+  active         Boolean      @default(true)
+  createdBy      String
+  createdAt      DateTime     @default(now())
+  incomeSource   IncomeSource @relation(fields: [workspaceId, incomeSourceId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([incomeSourceId, version])
+  @@index([workspaceId, incomeSourceId, effectiveFrom, version])
+  @@map("income_source_revisions")
+}
+
+model ExpenseRuleRevision {
+  id              String             @id @default(cuid())
+  workspaceId     String
+  expenseRuleId   String
+  version         Int
+  effectiveFrom   String
+  name            String
+  category        String
+  expectedCents   BigInt
+  dueDay          Int
+  fundingType     ExpenseFundingType @default(UNSPECIFIED)
+  fundingSourceId String?
+  active          Boolean            @default(true)
+  createdBy       String
+  createdAt       DateTime           @default(now())
+  expenseRule     ExpenseRule        @relation(fields: [workspaceId, expenseRuleId], references: [workspaceId, id], onDelete: Restrict)
+  fundingSource   IncomeSource?      @relation("ExpenseRuleRevisionFunding", fields: [workspaceId, fundingSourceId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([expenseRuleId, version])
+  @@index([workspaceId, expenseRuleId, effectiveFrom, version])
+  @@index([workspaceId, fundingSourceId])
+  @@map("expense_rule_revisions")
 }
 
 model MonthlyOccurrence {

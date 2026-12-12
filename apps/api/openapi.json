@@ -362,6 +362,52 @@
         ]
       }
     },
+    "/api/v1/workspaces/{workspaceId}/occurrences/{occurrenceId}/cancellation": {
+      "post": {
+        "operationId": "FinanceController_cancelOccurrence",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "occurrenceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelOccurrenceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cancela um planejamento sem apagar o histórico."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "financial workspace"
+        ]
+      }
+    },
     "/api/v1/workspaces/{workspaceId}/income-sources": {
       "get": {
         "operationId": "FinanceController_listIncomeSources",
@@ -426,6 +472,52 @@
         ]
       }
     },
+    "/api/v1/workspaces/{workspaceId}/income-sources/{sourceId}": {
+      "patch": {
+        "operationId": "FinanceController_updateIncomeSource",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sourceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateIncomeSourceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cria uma revisão efetiva para a fonte de renda."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "financial workspace"
+        ]
+      }
+    },
     "/api/v1/workspaces/{workspaceId}/expense-rules": {
       "get": {
         "operationId": "FinanceController_listExpenseRules",
@@ -478,6 +570,52 @@
         "responses": {
           "201": {
             "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "financial workspace"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/expense-rules/{ruleId}": {
+      "patch": {
+        "operationId": "FinanceController_updateExpenseRule",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ruleId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateExpenseRuleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cria uma revisão efetiva para a regra de despesa."
           }
         },
         "security": [
@@ -968,6 +1106,34 @@
           "description": {
             "type": "string",
             "example": "Mercado do mês"
+          },
+          "category": {
+            "type": "string",
+            "example": "Moradia"
+          },
+          "fundingType": {
+            "type": "string",
+            "enum": [
+              "UNSPECIFIED",
+              "SHARED",
+              "INCOME_SOURCE"
+            ]
+          },
+          "fundingSourceId": {
+            "type": "string",
+            "description": "Fonte que financia uma despesa."
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "CancelOccurrenceDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number",
+            "example": 1
           }
         },
         "required": [
@@ -1005,6 +1171,47 @@
           "amount",
           "expectedDay",
           "competence"
+        ]
+      },
+      "UpdateIncomeSourceDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number",
+            "example": 1
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-12",
+            "description": "Competência em que a nova revisão passa a valer."
+          },
+          "name": {
+            "type": "string",
+            "example": "Salário principal"
+          },
+          "amount": {
+            "type": "string",
+            "example": "4000.00"
+          },
+          "expectedDay": {
+            "type": "number",
+            "example": 5,
+            "minimum": 1,
+            "maximum": 31
+          },
+          "category": {
+            "type": "string",
+            "example": "Salário"
+          },
+          "active": {
+            "type": "boolean",
+            "example": false,
+            "description": "Desativa a geração futura sem apagar o histórico."
+          }
+        },
+        "required": [
+          "version",
+          "effectiveFrom"
         ]
       },
       "CreateExpenseRuleDto": {
@@ -1050,6 +1257,59 @@
           "amount",
           "dueDay",
           "competence"
+        ]
+      },
+      "UpdateExpenseRuleDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number",
+            "example": 1
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-12",
+            "description": "Competência em que a nova revisão passa a valer."
+          },
+          "name": {
+            "type": "string",
+            "example": "Aluguel"
+          },
+          "category": {
+            "type": "string",
+            "example": "Moradia"
+          },
+          "amount": {
+            "type": "string",
+            "example": "1500.00"
+          },
+          "dueDay": {
+            "type": "number",
+            "example": 6,
+            "minimum": 1,
+            "maximum": 31
+          },
+          "fundingType": {
+            "type": "string",
+            "enum": [
+              "UNSPECIFIED",
+              "SHARED",
+              "INCOME_SOURCE"
+            ]
+          },
+          "fundingSourceId": {
+            "type": "string",
+            "description": "Fonte de renda que pagará esta conta."
+          },
+          "active": {
+            "type": "boolean",
+            "example": false,
+            "description": "Desativa a geração futura sem apagar o histórico."
+          }
+        },
+        "required": [
+          "version",
+          "effectiveFrom"
         ]
       },
       "SettleOccurrenceDto": {

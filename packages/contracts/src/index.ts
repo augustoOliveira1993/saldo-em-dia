@@ -48,6 +48,36 @@ export const occurrenceSchema = z.object({
   version: z.number().int().positive(),
 });
 
+export const incomeSourceSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  amount: moneySchema,
+  expectedDay: z.number().int().min(1).max(31),
+  category: z.string(),
+  active: z.boolean(),
+  version: z.number().int().positive(),
+  effectiveFrom: competenceSchema,
+});
+
+export const expenseRuleSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  amount: moneySchema,
+  dueDay: z.number().int().min(1).max(31),
+  category: z.string(),
+  active: z.boolean(),
+  version: z.number().int().positive(),
+  effectiveFrom: competenceSchema,
+  fundingType: expenseFundingTypeSchema,
+  fundingSourceId: z.string().nullable(),
+  fundingSourceName: z.string().nullable(),
+});
+
+export const recurrenceRulesSchema = z.object({
+  incomes: z.array(incomeSourceSchema),
+  expenses: z.array(expenseRuleSchema),
+});
+
 export const movementSchema = z.object({
   id: z.string(),
   occurrenceId: z.string(),
@@ -151,6 +181,9 @@ export type OccurrenceKind = z.infer<typeof occurrenceKindSchema>;
 export type ExpenseFundingType = z.infer<typeof expenseFundingTypeSchema>;
 export type Session = z.infer<typeof sessionSchema>;
 export type Occurrence = z.infer<typeof occurrenceSchema>;
+export type IncomeSource = z.infer<typeof incomeSourceSchema>;
+export type ExpenseRule = z.infer<typeof expenseRuleSchema>;
+export type RecurrenceRules = z.infer<typeof recurrenceRulesSchema>;
 export type Movement = z.infer<typeof movementSchema>;
 export type MonthSummary = z.infer<typeof monthSummarySchema>;
 export type ConsolidatedSummary = z.infer<typeof consolidatedSummarySchema>;

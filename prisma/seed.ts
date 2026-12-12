@@ -36,7 +36,8 @@ function todayInSaoPaulo(): string {
     month: "2-digit",
     day: "2-digit",
   }).formatToParts(new Date());
-  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "";
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value ?? "";
   return part("year") + "-" + part("month") + "-" + part("day");
 }
 
@@ -101,14 +102,40 @@ async function seed(): Promise<void> {
   });
 
   const sources = [
-    { id: "demo-income-primary", name: "Salário principal", expectedCents: 400_000n, expectedDay: 5 },
-    { id: "demo-income-secondary", name: "Segundo salário", expectedCents: 200_000n, expectedDay: 8 },
+    {
+      id: "demo-income-primary",
+      name: "Salário principal",
+      expectedCents: 400_000n,
+      expectedDay: 5,
+    },
+    {
+      id: "demo-income-secondary",
+      name: "Segundo salário",
+      expectedCents: 200_000n,
+      expectedDay: 8,
+    },
   ];
   for (const source of sources) {
     const saved = await prisma.incomeSource.upsert({
       where: { id: source.id },
       create: { ...source, workspaceId, category: "Salário", active: true },
       update: { ...source, workspaceId, category: "Salário", active: true },
+    });
+    await prisma.incomeSourceRevision.upsert({
+      where: { incomeSourceId_version: { incomeSourceId: saved.id, version: saved.version } },
+      create: {
+        workspaceId,
+        incomeSourceId: saved.id,
+        version: saved.version,
+        effectiveFrom: competence,
+        name: saved.name,
+        expectedCents: saved.expectedCents,
+        expectedDay: saved.expectedDay,
+        category: saved.category,
+        active: saved.active,
+        createdBy: actorId,
+      },
+      update: {},
     });
     await prisma.monthlyOccurrence.upsert({
       where: { incomeSourceId_competence: { incomeSourceId: saved.id, competence } },
@@ -133,16 +160,58 @@ async function seed(): Promise<void> {
   }
 
   const rules = [
-    { id: "demo-expense-rent", name: "Aluguel", category: "Moradia", expectedCents: 150_000n, dueDay: 6 },
-    { id: "demo-expense-power", name: "Energia elétrica", category: "Casa", expectedCents: 20_000n, dueDay: 10 },
-    { id: "demo-expense-internet", name: "Internet", category: "Serviços", expectedCents: 10_000n, dueDay: 12 },
-    { id: "demo-expense-market", name: "Mercado do mês", category: "Alimentação", expectedCents: 50_000n, dueDay: 15 },
+    {
+      id: "demo-expense-rent",
+      name: "Aluguel",
+      category: "Moradia",
+      expectedCents: 150_000n,
+      dueDay: 6,
+    },
+    {
+      id: "demo-expense-power",
+      name: "Energia elétrica",
+      category: "Casa",
+      expectedCents: 20_000n,
+      dueDay: 10,
+    },
+    {
+      id: "demo-expense-internet",
+      name: "Internet",
+      category: "Serviços",
+      expectedCents: 10_000n,
+      dueDay: 12,
+    },
+    {
+      id: "demo-expense-market",
+      name: "Mercado do mês",
+      category: "Alimentação",
+      expectedCents: 50_000n,
+      dueDay: 15,
+    },
   ];
   for (const rule of rules) {
     const saved = await prisma.expenseRule.upsert({
       where: { id: rule.id },
       create: { ...rule, workspaceId, active: true },
       update: { ...rule, workspaceId, active: true },
+    });
+    await prisma.expenseRuleRevision.upsert({
+      where: { expenseRuleId_version: { expenseRuleId: saved.id, version: saved.version } },
+      create: {
+        workspaceId,
+        expenseRuleId: saved.id,
+        version: saved.version,
+        effectiveFrom: competence,
+        name: saved.name,
+        category: saved.category,
+        expectedCents: saved.expectedCents,
+        dueDay: saved.dueDay,
+        fundingType: saved.fundingType,
+        fundingSourceId: saved.fundingSourceId,
+        active: saved.active,
+        createdBy: actorId,
+      },
+      update: {},
     });
     await prisma.monthlyOccurrence.upsert({
       where: { expenseRuleId_competence: { expenseRuleId: saved.id, competence } },
@@ -183,7 +252,9 @@ async function seed(): Promise<void> {
     },
   });
   await prisma.cashMovement.upsert({
-    where: { workspaceId_idempotencyKey: { workspaceId, idempotencyKey: "seed-demo-salary-" + competence } },
+    where: {
+      workspaceId_idempotencyKey: { workspaceId, idempotencyKey: "seed-demo-salary-" + competence },
+    },
     create: {
       workspaceId,
       occurrenceId: primary.id,
@@ -197,7 +268,9 @@ async function seed(): Promise<void> {
     update: {},
   });
   await prisma.cashMovement.upsert({
-    where: { workspaceId_idempotencyKey: { workspaceId, idempotencyKey: "seed-demo-rent-" + competence } },
+    where: {
+      workspaceId_idempotencyKey: { workspaceId, idempotencyKey: "seed-demo-rent-" + competence },
+    },
     create: {
       workspaceId,
       occurrenceId: rent.id,
@@ -212,12 +285,14 @@ async function seed(): Promise<void> {
     update: {},
   });
 
-  process.stdout.write("Cenário persistido para " + competence + " no workspace " + workspaceId + ".\n");
+  process.stdout.write(
+    "Cenário persistido para " + competence + " no workspace " + workspaceId + ".\n",
+  );
 }
 
 seed()
   .catch((error: unknown) => {
-    process.stderr.write(error instanceof Error ? error.stack ?? error.message : String(error));
+    process.stderr.write(error instanceof Error ? (error.stack ?? error.message) : String(error));
     process.exitCode = 1;
   })
   .finally(async () => {
