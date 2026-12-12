@@ -5,6 +5,10 @@ import dotenv from "dotenv";
 dotenv.config({ path: resolve(process.cwd(), "../../.env") });
 
 const rootDirectory = resolve(process.cwd(), "../..");
+const apiPort = Number(process.env.E2E_API_PORT ?? "4000");
+const webPort = Number(process.env.E2E_WEB_PORT ?? "3000");
+const apiOrigin = `http://127.0.0.1:${apiPort}`;
+const webOrigin = `http://127.0.0.1:${webPort}`;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -14,7 +18,7 @@ export default defineConfig({
   workers: 1,
   reporter: process.env.CI ? "list" : "html",
   use: {
-    baseURL: "http://127.0.0.1:3000",
+    baseURL: webOrigin,
     trace: "retain-on-failure",
     ...devices["Desktop Chrome"],
   },
@@ -23,18 +27,24 @@ export default defineConfig({
     {
       command: "pnpm --filter @saldo/api dev",
       cwd: rootDirectory,
-      url: "http://127.0.0.1:4000/health/live",
+      url: apiOrigin + "/health/live",
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
-      env: process.env,
+      env: { ...process.env, API_PORT: String(apiPort), WEB_ORIGIN: webOrigin },
     },
     {
-      command: "pnpm --filter @saldo/web dev",
+      command: `pnpm --filter @saldo/web exec next dev --hostname 127.0.0.1 --port ${webPort}`,
       cwd: rootDirectory,
-      url: "http://127.0.0.1:3000/login",
+      url: webOrigin + "/login",
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
-      env: process.env,
+      env: {
+        ...process.env,
+        PORT: String(webPort),
+        NEXT_DIST_DIR: `.next-e2e-${webPort}`,
+        API_ORIGIN: apiOrigin,
+        WEB_ORIGIN: webOrigin,
+      },
     },
   ],
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { ArrowLeft, Save } from "lucide-react";
 import { ApiClientError } from "@saldo/api-client";
 import type { OccurrenceKind } from "@saldo/contracts";
 import { Alert } from "@/components/ui/alert";
@@ -8,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { ExpenseFundingSelect } from "@/components/finance/expense-funding-select";
 import { Input } from "@/components/ui/input";
+import { Tooltip } from "@/components/ui/tooltip";
 import { useCreateOccurrence } from "@/features/occurrences/hooks";
 import { useIncomeSources } from "@/features/recurrences/hooks";
 import { useWorkspaceContext } from "@/providers/app-providers";
@@ -131,12 +133,21 @@ export function CreateOccurrenceDialog({
           </Alert>
         ) : null}
         <div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Cancelar
-          </Button>
-          <Button type="submit" disabled={mutation.isPending || expectedDate.slice(0, 7) !== month}>
-            {mutation.isPending ? "Salvando…" : "Salvar lançamento"}
-          </Button>
+          <Tooltip content="Feche sem criar este lançamento.">
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
+              Cancelar
+            </Button>
+          </Tooltip>
+          <Tooltip content="Salve este lançamento avulso na competência selecionada.">
+            <Button
+              type="submit"
+              disabled={mutation.isPending || expectedDate.slice(0, 7) !== month}
+            >
+              <Save className="size-3.5" aria-hidden="true" />
+              {mutation.isPending ? "Salvando…" : "Salvar lançamento"}
+            </Button>
+          </Tooltip>
         </div>
       </form>
     </Dialog>

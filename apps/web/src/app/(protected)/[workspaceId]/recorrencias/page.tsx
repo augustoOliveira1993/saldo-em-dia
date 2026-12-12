@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Plus, Repeat2 } from "lucide-react";
+import { ArrowLeft, PauseCircle, PencilLine, PlayCircle, Plus, Repeat2, Save } from "lucide-react";
+import type { ExpenseRule, IncomeSource } from "@saldo/contracts";
 import { ApiClientError } from "@saldo/api-client";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Tooltip } from "@/components/ui/tooltip";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/layout/empty-state";
 import { ExpenseFundingSelect } from "@/components/finance/expense-funding-select";
@@ -17,19 +19,23 @@ import {
   useCreateIncomeSource,
   useRules,
 } from "@/features/recurrences/hooks";
+import { useSession } from "@/features/workspaces/hooks";
+import { useWorkspaceContext } from "@/providers/app-providers";
+import {
+  RecurrenceRuleEditor,
+  type RecurrenceEditorMode,
+  type RecurrenceRuleKind,
+} from "@/components/finance/recurrence-rule-editor";
 import { expenseFundingLabel } from "@/lib/finance/expense-funding";
 import { formatMoney, moneyInputToDecimal } from "@/lib/utils";
 
-type RuleEntry = {
-  id: string;
-  name: string;
-  amount: string;
-  category: string;
-  day: number;
-  fundingLabel?: string;
-};
-
 type RuleKind = "INCOME" | "EXPENSE";
+
+type SelectedRule = {
+  kind: RecurrenceRuleKind;
+  rule: IncomeSource | ExpenseRule;
+  mode: RecurrenceEditorMode;
+};
 
 function RuleDialog({
   kind,
@@ -150,12 +156,18 @@ function RuleDialog({
           </span>
         </label>
         <div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Cancelar
-          </Button>
-          <Button type="submit" disabled={mutation.isPending}>
-            {mutation.isPending ? "Salvando…" : "Criar recorrência"}
-          </Button>
+          <Tooltip content="Feche sem criar esta regra recorrente.">
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
+              Cancelar
+            </Button>
+          </Tooltip>
+          <Tooltip content="Crie esta regra para gerar lançamentos nas competências seguintes.">
+            <Button type="submit" disabled={mutation.isPending}>
+              <Save className="size-3.5" aria-hidden="true" />
+              {mutation.isPending ? "Salvando…" : "Criar recorrência"}
+            </Button>
+          </Tooltip>
         </div>
       </form>
     </Dialog>
@@ -164,7 +176,12 @@ function RuleDialog({
 
 export default function RecurrencesPage() {
   const [dialogKind, setDialogKind] = useState<RuleKind | null>(null);
+  const [selectedRule, setSelectedRule] = useState<SelectedRule | null>(null);
+  const { workspaceId } = useWorkspaceContext();
   const rules = useRules();
+  const session = useSession();
+  const role = session.data?.workspaces.find((workspace) => workspace.id === workspaceId)?.role;
+  const canWrite = role === "OWNER" || role === "EDITOR";
   return (
     <section>
       <PageHeader
@@ -172,16 +189,27 @@ export default function RecurrencesPage() {
         title="Recorrências"
         description="Cadastre receitas e contas que se repetem. O sistema gera uma ocorrência por competência, sem duplicar lançamentos."
         actions={
-          <>
-            <Button variant="outline" onClick={() => setDialogKind("INCOME")}>
-              <Plus className="size-4" aria-hidden="true" />
-              Nova receita
-            </Button>
-            <Button onClick={() => setDialogKind("EXPENSE")}>
-              <Plus className="size-4" aria-hidden="true" />
-              Nova conta
-            </Button>
-          </>
+          canWrite ? (
+            <>
+              <Tooltip content="Cadastre uma receita que se repete por competência.">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="border-sky-200 text-sky-800 hover:bg-sky-50"
+                  onClick={() => setDialogKind("INCOME")}
+                >
+                  <Plus className="size-4" aria-hidden="true" />
+                  Nova receita
+                </Button>
+              </Tooltip>
+              <Tooltip content="Cadastre uma conta recorrente e escolha de qual saldo ela sai.">
+                <Button type="button" onClick={() => setDialogKind("EXPENSE")}>
+                  <Plus className="size-4" aria-hidden="true" />
+                  Nova conta
+                </Button>
+              </Tooltip>
+            </>
+          ) : null
         }
       />
       {rules.isError ? (
@@ -194,24 +222,14 @@ export default function RecurrencesPage() {
           {
             kind: "INCOME" as const,
             title: "Receitas recorrentes",
-            entries: (rules.data?.incomes ?? []).map((entry): RuleEntry => ({
-              id: entry.id,
-              name: entry.name,
-              amount: entry.amount,
-              category: entry.category,
-              day: entry.expectedDay,
-            })),
+            entries: (rules.data?.incomes ?? []).map((rule) => ({ kind: "INCOME" as const, rule })),
           },
           {
             kind: "EXPENSE" as const,
             title: "Contas recorrentes",
-            entries: (rules.data?.expenses ?? []).map((entry): RuleEntry => ({
-              id: entry.id,
-              name: entry.name,
-              amount: entry.amount,
-              category: entry.category,
-              day: entry.dueDay,
-              fundingLabel: expenseFundingLabel(entry.fundingType, entry.fundingSourceName),
+            entries: (rules.data?.expenses ?? []).map((rule) => ({
+              kind: "EXPENSE" as const,
+              rule,
             })),
           },
         ].map((group) => (
@@ -220,7 +238,8 @@ export default function RecurrencesPage() {
               <div>
                 <h2 className="text-sm font-semibold">{group.title}</h2>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {group.entries.length} regra(s) ativa(s)
+                  {group.entries.filter((entry) => entry.rule.active).length} ativa(s) ·{" "}
+                  {group.entries.filter((entry) => !entry.rule.active).length} inativa(s)
                 </p>
               </div>
               <Repeat2 className="size-4 text-primary" aria-hidden="true" />
@@ -232,30 +251,90 @@ export default function RecurrencesPage() {
               </div>
             ) : group.entries.length === 0 ? (
               <EmptyState
-                title="Sem recorrências"
+                title="Sem regras recorrentes"
                 description="Cadastre uma regra para gerar esse lançamento automaticamente a cada mês."
               />
             ) : (
               <ul className="divide-y">
-                {group.entries.map((entry) => (
-                  <li
-                    key={entry.id}
-                    className="flex items-center justify-between gap-4 px-4 py-4 sm:px-5"
-                  >
+                {group.entries.map(({ kind, rule }) => (
+                  <li key={rule.id} className="flex flex-col gap-3 px-4 py-4 sm:px-5">
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium">{entry.name}</span>
+                      <span className="block break-words text-sm font-medium">{rule.name}</span>
                       <span className="mt-1 block text-xs text-muted-foreground">
-                        {entry.category} · dia {entry.day}
+                        {rule.category} · dia{" "}
+                        {kind === "INCOME"
+                          ? (rule as IncomeSource).expectedDay
+                          : (rule as ExpenseRule).dueDay}
                       </span>
-                      {entry.fundingLabel ? (
+                      {kind === "EXPENSE" ? (
                         <span className="mt-1 block text-xs text-muted-foreground">
-                          Sai de {entry.fundingLabel}
+                          Sai de{" "}
+                          {expenseFundingLabel(
+                            (rule as ExpenseRule).fundingType,
+                            (rule as ExpenseRule).fundingSourceName,
+                          )}
                         </span>
                       ) : null}
                     </span>
-                    <span className="flex shrink-0 flex-col items-end gap-1.5">
-                      <span className="text-sm font-semibold">{formatMoney(entry.amount)}</span>
-                      <Badge variant="success">Ativa</Badge>
+                    <span className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="flex shrink-0 items-center gap-2">
+                        <span className="text-sm font-semibold">{formatMoney(rule.amount)}</span>
+                        <Badge variant={rule.active ? "success" : "outline"}>
+                          {rule.active ? "Ativa" : "Inativa"}
+                        </Badge>
+                      </span>
+                      {canWrite ? (
+                        <span className="flex flex-wrap gap-2">
+                          <Tooltip
+                            content={`Edite o valor, a descrição e a competência efetiva de ${rule.name}.`}
+                          >
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="border-sky-200 text-sky-800 hover:bg-sky-50"
+                              aria-label={`Editar ${rule.name}`}
+                              onClick={() => setSelectedRule({ kind, rule, mode: "edit" })}
+                            >
+                              <PencilLine className="size-3.5" aria-hidden="true" />
+                              Editar
+                            </Button>
+                          </Tooltip>
+                          <Tooltip
+                            content={
+                              rule.active
+                                ? `Interrompa a geração de ${rule.name} sem apagar lançamentos já criados.`
+                                : `Volte a gerar ${rule.name} a partir da competência escolhida.`
+                            }
+                          >
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className={
+                                rule.active
+                                  ? "border-red-200 text-red-700 hover:bg-red-50"
+                                  : "border-emerald-200 text-emerald-800 hover:bg-emerald-50"
+                              }
+                              aria-label={`${rule.active ? "Desativar" : "Reativar"} ${rule.name}`}
+                              onClick={() =>
+                                setSelectedRule({
+                                  kind,
+                                  rule,
+                                  mode: rule.active ? "deactivate" : "reactivate",
+                                })
+                              }
+                            >
+                              {rule.active ? (
+                                <PauseCircle className="size-3.5" aria-hidden="true" />
+                              ) : (
+                                <PlayCircle className="size-3.5" aria-hidden="true" />
+                              )}
+                              {rule.active ? "Desativar" : "Reativar"}
+                            </Button>
+                          </Tooltip>
+                        </span>
+                      ) : null}
                     </span>
                   </li>
                 ))}
@@ -265,12 +344,27 @@ export default function RecurrencesPage() {
         ))}
       </div>
       <RuleDialog
-        key={dialogKind ?? "closed"}
+        key={`rule-create-${dialogKind ?? "closed"}`}
         kind={dialogKind ?? "INCOME"}
         open={dialogKind !== null}
         incomeSources={rules.data?.incomes.filter((source) => source.active) ?? []}
         onOpenChange={(open) => {
           if (!open) setDialogKind(null);
+        }}
+      />
+      <RecurrenceRuleEditor
+        key={
+          selectedRule
+            ? `rule-editor-${selectedRule.kind}:${selectedRule.rule.id}:${selectedRule.mode}`
+            : "rule-editor-closed"
+        }
+        kind={selectedRule?.kind ?? "INCOME"}
+        rule={selectedRule?.rule ?? null}
+        mode={selectedRule?.mode ?? "edit"}
+        open={selectedRule !== null}
+        incomeSources={rules.data?.incomes ?? []}
+        onOpenChange={(open) => {
+          if (!open) setSelectedRule(null);
         }}
       />
     </section>

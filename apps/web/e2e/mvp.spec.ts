@@ -1,4 +1,16 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function createExpense(page: Page, description: string) {
+  await page.getByRole("button", { name: "Nova conta", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Nova conta avulsa" });
+  await dialog.getByLabel("Descrição").fill(description);
+  await dialog.getByLabel("Categoria (opcional)").fill("Teste E2E");
+  await dialog.getByLabel("Valor esperado").fill("321,55");
+  await dialog.getByRole("button", { name: "Salvar lançamento" }).click();
+  const row = page.getByRole("row", { name: new RegExp(description) });
+  await expect(row).toBeVisible();
+  return row;
+}
 
 test("demo dashboard presents the monthly balance and main sections", async ({ page }) => {
   await page.goto("/");
@@ -15,10 +27,25 @@ test("a user can record a partial expense payment", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Contas", exact: true })).toBeVisible();
   const energyRow = page.getByRole("row", { name: /Energia elétrica/ });
   await expect(energyRow).toBeVisible();
-  await energyRow.getByRole("button", { name: "Registrar pagamento" }).click();
+  const paymentButton = energyRow.getByRole("button", { name: "Registrar pagamento" });
+  await paymentButton.hover();
+  await expect(page.getByRole("tooltip")).toContainText("Registre um recebimento ou pagamento");
+  await paymentButton.click();
   await page.getByLabel("Valor recebido ou pago").fill("50,00");
   await page.getByRole("button", { name: "Confirmar movimentação" }).click();
   await expect(energyRow.getByText("Parcial")).toBeVisible();
+  const historyLink = energyRow.getByRole("link", { name: /Estornar no Histórico para alterar/ });
+  await expect(historyLink).toBeVisible();
+  await expect(energyRow.getByRole("button", { name: "Editar lançamento" })).toHaveCount(0);
+  await expect(energyRow.getByRole("button", { name: "Cancelar lançamento" })).toHaveCount(0);
+
+  await energyRow.getByRole("button", { name: "Registrar pagamento" }).click();
+  await page.getByLabel("Valor recebido ou pago").fill("150,00");
+  await page.getByRole("button", { name: "Confirmar movimentação" }).click();
+  await expect(energyRow.getByText("Concluído")).toBeVisible();
+  await expect(historyLink).toBeVisible();
+  await expect(energyRow.getByRole("button", { name: "Editar lançamento" })).toHaveCount(0);
+  await expect(energyRow.getByRole("button", { name: "Cancelar lançamento" })).toHaveCount(0);
 });
 
 test("the mobile workspace shell fits a narrow viewport", async ({ page }) => {
@@ -30,4 +57,151 @@ test("the mobile workspace shell fits a narrow viewport", async ({ page }) => {
     () => document.documentElement.scrollWidth <= window.innerWidth,
   );
   expect(fitsViewport).toBe(true);
+});
+
+test("a planned expense can be edited and cancelled without removing its history on mobile", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/demo/contas");
+  const description = "E2E editar " + Date.now();
+  const row = await createExpense(page, description);
+
+  const editButton = row.getByRole("button", { name: "Editar lançamento" });
+  await editButton.hover();
+  await expect(page.getByRole("tooltip")).toContainText("Altere os dados previstos");
+  await editButton.click();
+  const editDialog = page.getByRole("dialog", { name: "Editar lançamento" });
+  const box = await editDialog.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+  await page.keyboard.press("Tab");
+  expect(
+    await page.evaluate(() => document.activeElement?.closest('[role="dialog"]') !== null),
+  ).toBe(true);
+  const updatedDescription = description + " atualizado";
+  await editDialog.getByLabel("Descrição").fill(updatedDescription);
+  await editDialog.getByRole("button", { name: "Salvar alteração" }).click();
+  await expect(page.getByRole("row", { name: new RegExp(updatedDescription) })).toBeVisible();
+
+  const updatedRow = page.getByRole("row", { name: new RegExp(updatedDescription) });
+  const cancelButton = updatedRow.getByRole("button", { name: "Cancelar lançamento" });
+  await cancelButton.hover();
+  await expect(page.getByRole("tooltip")).toContainText("mantenha o histórico");
+  await cancelButton.click();
+  const cancelDialog = page.getByRole("dialog", { name: "Cancelar lançamento?" });
+  await expect(cancelDialog.getByText(/histórico será mantido/i)).toBeVisible();
+  const confirmCancellation = cancelDialog.getByRole("button", { name: "Confirmar cancelamento" });
+  await confirmCancellation.hover();
+  await expect(page.getByRole("tooltip")).toContainText(/cancele apenas o planejamento/i);
+  await confirmCancellation.click();
+  await expect(updatedRow.getByText("Cancelado")).toBeVisible();
+  await expect(updatedRow.getByText("Histórico preservado")).toBeVisible();
+});
+
+test("edit errors for conflict and forbidden status keep the form values", async ({ page }) => {
+  await page.goto("/demo/contas");
+  const description = "E2E erro " + Date.now();
+  const row = await createExpense(page, description);
+  let patchCount = 0;
+  await page.route("**/api/bff/v1/workspaces/*/occurrences/*", async (route) => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    patchCount += 1;
+    const status = patchCount === 1 ? 409 : 403;
+    await route.fulfill({
+      status,
+      contentType: "application/problem+json",
+      body: JSON.stringify({
+        type: "about:blank",
+        title: patchCount === 1 ? "Conflito" : "Permissão negada",
+        status,
+        detail: "Resposta de teste.",
+        instance: "/e2e",
+        code: patchCount === 1 ? "CONFLICT" : "FORBIDDEN",
+        requestId: "e2e",
+      }),
+    });
+  });
+
+  await row.getByRole("button", { name: "Editar lançamento" }).click();
+  const dialog = page.getByRole("dialog", { name: "Editar lançamento" });
+  const changedValue = description + " preservado";
+  await dialog.getByLabel("Descrição").fill(changedValue);
+  await dialog.getByRole("button", { name: "Salvar alteração" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("mudou");
+  await expect(dialog.getByLabel("Descrição")).toHaveValue(changedValue);
+
+  await dialog.getByRole("button", { name: "Salvar alteração" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Seu perfil não pode alterar este espaço");
+  await expect(dialog.getByLabel("Descrição")).toHaveValue(changedValue);
+  expect(patchCount).toBe(2);
+});
+
+test("recurrence edits show their effective competence and deactivation keeps the rule", async ({
+  page,
+}) => {
+  await page.goto("/demo/recorrencias");
+  const name = "E2E recorrência " + Date.now();
+  await page.getByRole("button", { name: "Nova receita", exact: true }).click();
+  const createDialog = page.getByRole("dialog", { name: "Nova receita recorrente" });
+  await createDialog.getByLabel("Nome").fill(name);
+  await createDialog.getByLabel("Categoria").fill("Salário E2E");
+  await createDialog.getByLabel("Valor mensal").fill("900,00");
+  await createDialog.getByLabel("Dia esperado").fill("5");
+  await createDialog.getByRole("button", { name: "Criar recorrência" }).click();
+  await expect(createDialog).toBeHidden();
+  const editRuleButton = page.getByRole("button", { name: "Editar " + name });
+  await expect(editRuleButton).toBeVisible();
+  await editRuleButton.hover();
+  await expect(page.getByRole("tooltip")).toContainText("competência efetiva");
+
+  await editRuleButton.click();
+  const editDialog = page.getByRole("dialog", { name: "Editar recorrência" });
+  await expect(
+    editDialog.getByText(/ocorrências abertas a partir desta competência/i),
+  ).toBeVisible();
+  const updatedName = name + " ajustada";
+  await editDialog.getByLabel("Nome").fill(updatedName);
+  await editDialog.getByRole("button", { name: "Salvar alteração" }).click();
+  const updatedRuleButton = page.getByRole("button", { name: "Editar " + updatedName });
+  await expect(updatedRuleButton).toBeVisible();
+
+  const deactivateButton = page.getByRole("button", { name: "Desativar " + updatedName });
+  await deactivateButton.hover();
+  await expect(page.getByRole("tooltip")).toContainText("sem apagar lançamentos já criados");
+  await deactivateButton.click();
+  const disableDialog = page.getByRole("dialog", { name: "Desativar regra recorrente?" });
+  await expect(
+    disableDialog.getByText(/ocorrências já geradas permanecem no histórico/i),
+  ).toBeVisible();
+  await disableDialog.getByRole("button", { name: "Confirmar desativação" }).click();
+  const rule = page
+    .locator("li")
+    .filter({ has: page.getByRole("button", { name: "Reativar " + updatedName }) });
+  await expect(rule.getByText("Inativa")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reativar " + updatedName })).toBeVisible();
+});
+
+test("viewers see financial records as read-only", async ({ page }) => {
+  await page.route("**/api/bff/v1/session", async (route) => {
+    const response = await route.fetch();
+    const session = (await response.json()) as {
+      workspaces: { id: string; role: string }[];
+      [key: string]: unknown;
+    };
+    await route.fulfill({
+      response,
+      json: {
+        ...session,
+        workspaces: session.workspaces.map((workspace) => ({ ...workspace, role: "VIEWER" })),
+      },
+    });
+  });
+  await page.goto("/demo/contas");
+  const firstRecord = page.getByRole("row").nth(1);
+  await expect(firstRecord).toBeVisible();
+  await expect(firstRecord.getByText("Somente leitura")).toBeVisible();
+  await expect(firstRecord.getByRole("button", { name: "Editar lançamento" })).toHaveCount(0);
+  await expect(firstRecord.getByRole("button", { name: "Cancelar lançamento" })).toHaveCount(0);
 });

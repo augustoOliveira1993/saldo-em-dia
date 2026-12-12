@@ -197,3 +197,12 @@ Criar a primeira conta pela tela de login e concluir o onboarding; antes de prod
 - Verificações: validação dos schemas Prisma PostgreSQL/SQLite; `pnpm --filter @saldo/api typecheck`; `pnpm --filter @saldo/api test:unit` (2 suítes, 5 testes); `pnpm --filter @saldo/api lint`; testes funcionais PostgreSQL (9 testes); `pnpm --filter @saldo/api contract:generate` (build da API e geração OpenAPI).
 - O Docker/Testcontainers não estava disponível. Os testes funcionais passaram com um PostgreSQL temporário isolado em `localhost:5433`; o serviço foi parado ao final. O diretório de dados temporário permaneceu em `%TEMP%`.
 - A etapa frontend está vinculada como dependência desta task backend no MCP.
+
+## Edição e cancelamento seguros — frontend — 2026-12-12
+
+- Incluí edição e cancelamento lógico de receitas e contas planejadas; ocorrências canceladas continuam visíveis. Liquidações parciais/totais permanecem imutáveis e direcionam ao Histórico para estorno auditado.
+- Adicionei revisão de recorrências por competência efetiva, confirmação de impacto para desativar/reativar, cache atualizado, erros 403/409 preservando os formulários e bloqueio de ações para perfil somente leitura.
+- Ações de criação, edição, cancelamento, liquidação e estorno mostram ícones, cores semânticas e tooltips; formulários e confirmações mantêm rótulos, foco de teclado e layout responsivo.
+- Preparação para verificação/build: `pnpm install --frozen-lockfile`; Prisma Client gerado; migrations SQLite aplicadas e seed executado em bancos isolados ignorados pelo Git. O E2E rodou em modo demo com API e web nas portas 4317/4318; Keycloak não é necessário para esse modo.
+- Verificações: `pnpm --filter @saldo/web typecheck`; `pnpm --filter @saldo/web lint`; `pnpm --filter @saldo/web exec eslint e2e/mvp.spec.ts`; `pnpm test:e2e` (7 testes passaram: criação/edição/cancelamento, recorrência, conflito/403, somente leitura, tooltips, viewport de 390 px e bloqueio de edição para status parcial/concluído com link para o Histórico).
+- Build: `pnpm exec turbo run build --filter=@saldo/web --force --env-mode=loose` (4 tarefas passaram, incluindo dependências do web e build otimizado Next). O diretório `.next-e2e-build` isolou os artefatos do servidor local já ativo.

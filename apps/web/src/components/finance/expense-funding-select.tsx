@@ -19,10 +19,14 @@ export function ExpenseFundingSelect({
   value,
   sources,
   onValueChange,
+  keepCurrentLabel,
+  allowUnspecified = false,
 }: {
   value: string;
   sources: IncomeSourceOption[];
   onValueChange: (value: string) => void;
+  keepCurrentLabel?: string;
+  allowUnspecified?: boolean;
 }) {
   return (
     <label className="block space-y-1.5 text-sm font-medium">
@@ -32,7 +36,13 @@ export function ExpenseFundingSelect({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
+          {keepCurrentLabel ? (
+            <SelectItem value="KEEP_CURRENT">{keepCurrentLabel}</SelectItem>
+          ) : null}
           <SelectItem value="SHARED">Saldo compartilhado</SelectItem>
+          {allowUnspecified ? (
+            <SelectItem value="UNSPECIFIED">Sem origem definida</SelectItem>
+          ) : null}
           {sources.map((source) => (
             <SelectItem key={source.id} value={source.id}>
               {source.name} · {formatMoney(source.amount)}

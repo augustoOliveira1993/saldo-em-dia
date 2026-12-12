@@ -2,16 +2,11 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  type ReactNode,
-} from "react";
+import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
 import { apiRequest } from "@saldo/api-client";
 import { currentCompetence } from "@/lib/utils";
 import { QueryProvider } from "@/providers/query-provider";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
 interface WorkspaceValue {
   workspaceId: string;
@@ -32,18 +27,14 @@ export function AppProviders({
 }) {
   return (
     <QueryProvider>
-      <WorkspaceState workspaceId={workspaceId}>{children}</WorkspaceState>
+      <TooltipProvider>
+        <WorkspaceState workspaceId={workspaceId}>{children}</WorkspaceState>
+      </TooltipProvider>
     </QueryProvider>
   );
 }
 
-function WorkspaceState({
-  workspaceId,
-  children,
-}: {
-  workspaceId: string;
-  children: ReactNode;
-}) {
+function WorkspaceState({ workspaceId, children }: { workspaceId: string; children: ReactNode }) {
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();
@@ -61,9 +52,12 @@ function WorkspaceState({
   const generation = useQuery({
     queryKey: ["workspace", workspaceId, "month-generation", month],
     queryFn: () =>
-      apiRequest<{ created: number }>("/v1/workspaces/" + workspaceId + "/months/" + month + "/generate", {
-        method: "POST",
-      }),
+      apiRequest<{ created: number }>(
+        "/v1/workspaces/" + workspaceId + "/months/" + month + "/generate",
+        {
+          method: "POST",
+        },
+      ),
     enabled: prepareMonth,
     staleTime: Number.POSITIVE_INFINITY,
   });
@@ -74,10 +68,9 @@ function WorkspaceState({
       month,
       setMonth,
       monthReady: !prepareMonth || generation.isSuccess,
-      monthError:
-        prepareMonth && generation.error instanceof Error ? generation.error : null,
+      monthError: prepareMonth && generation.error instanceof Error ? generation.error : null,
     }),
-    [generation.error, generation.isSuccess, month, setMonth, workspaceId],
+    [generation.error, generation.isSuccess, month, prepareMonth, setMonth, workspaceId],
   );
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;

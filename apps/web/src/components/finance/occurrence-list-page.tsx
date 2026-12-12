@@ -7,6 +7,7 @@ import { CreateOccurrenceDialog } from "@/components/finance/create-occurrence-d
 import { OccurrenceTable } from "@/components/finance/occurrence-table";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 
 export function OccurrenceListPage({ kind }: { kind: OccurrenceKind }) {
   const [open, setOpen] = useState(false);
@@ -22,10 +23,18 @@ export function OccurrenceListPage({ kind }: { kind: OccurrenceKind }) {
             : "Organize os pagamentos do mês e registre cada saída quando ela acontecer."
         }
         actions={
-          <Button onClick={() => setOpen(true)}>
-            <Plus className="size-4" aria-hidden="true" />
-            {isIncome ? "Nova receita" : "Nova conta"}
-          </Button>
+          <Tooltip
+            content={
+              isIncome
+                ? "Inclua uma receita que vale apenas nesta competência."
+                : "Inclua uma conta que vale apenas nesta competência."
+            }
+          >
+            <Button type="button" onClick={() => setOpen(true)}>
+              <Plus className="size-4" aria-hidden="true" />
+              {isIncome ? "Nova receita" : "Nova conta"}
+            </Button>
+          </Tooltip>
         }
       />
       <OccurrenceTable

@@ -6,6 +6,7 @@ dotenv.config({ path: resolve(process.cwd(), "../../.env") });
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  distDir: process.env.NEXT_DIST_DIR ?? ".next",
   allowedDevOrigins: ["127.0.0.1"],
   transpilePackages: ["@saldo/auth", "@saldo/contracts"],
 };

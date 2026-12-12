@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { Ban, CircleDollarSign, PencilLine, RotateCcw } from "lucide-react";
 import type { Occurrence, OccurrenceKind } from "@saldo/contracts";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -13,6 +15,12 @@ import { formatDate, formatMoney } from "@/lib/utils";
 import { expenseFundingLabel } from "@/lib/finance/expense-funding";
 import { useOccurrences } from "@/features/occurrences/hooks";
 import { SettlementDialog } from "@/components/finance/settlement-dialog";
+import { OccurrenceEditDialog } from "@/components/finance/occurrence-edit-dialog";
+import { OccurrenceCancelDialog } from "@/components/finance/occurrence-cancel-dialog";
+import { useSession } from "@/features/workspaces/hooks";
+import { useWorkspaceContext } from "@/providers/app-providers";
+import { workspaceHref } from "@/lib/workspace-navigation";
+import { Tooltip } from "@/components/ui/tooltip";
 
 const statusLabels = {
   PLANNED: "Pendente",
@@ -33,8 +41,14 @@ function statusVariant(
 export function OccurrenceTable({ kind, title }: { kind: OccurrenceKind; title: string }) {
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Occurrence | null>(null);
+  const [editing, setEditing] = useState<Occurrence | null>(null);
+  const [cancelling, setCancelling] = useState<Occurrence | null>(null);
+  const { workspaceId, month } = useWorkspaceContext();
+  const session = useSession();
   const query = useOccurrences(kind, search);
   const isIncome = kind === "INCOME";
+  const role = session.data?.workspaces.find((workspace) => workspace.id === workspaceId)?.role;
+  const canWrite = role === "OWNER" || role === "EDITOR";
 
   return (
     <>
@@ -116,12 +130,87 @@ export function OccurrenceTable({ kind, title }: { kind: OccurrenceKind; title: 
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">
-                      {item.remainingAmount &&
-                      item.remainingAmount !== "0.00" &&
-                      item.status !== "CANCELLED" ? (
-                        <Button size="sm" variant="outline" onClick={() => setSelected(item)}>
-                          {isIncome ? "Registrar recebimento" : "Registrar pagamento"}
-                        </Button>
+                      {!canWrite ? (
+                        <span className="text-xs text-muted-foreground">
+                          {role === "VIEWER" ? "Somente leitura" : "—"}
+                        </span>
+                      ) : item.status === "CANCELLED" ? (
+                        <span className="text-xs text-muted-foreground">Histórico preservado</span>
+                      ) : item.status === "PLANNED" ? (
+                        <div className="flex flex-wrap justify-end gap-2">
+                          <Tooltip content="Altere os dados previstos deste lançamento neste mês.">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="border-sky-200 text-sky-800 hover:bg-sky-50"
+                              onClick={() => setEditing(item)}
+                            >
+                              <PencilLine className="size-3.5" aria-hidden="true" />
+                              Editar lançamento
+                            </Button>
+                          </Tooltip>
+                          <Tooltip content="Marque este planejamento como cancelado e mantenha o histórico.">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="border-red-200 text-red-700 hover:bg-red-50"
+                              onClick={() => setCancelling(item)}
+                            >
+                              <Ban className="size-3.5" aria-hidden="true" />
+                              Cancelar lançamento
+                            </Button>
+                          </Tooltip>
+                          {item.remainingAmount && item.remainingAmount !== "0.00" ? (
+                            <Tooltip content="Registre um recebimento ou pagamento parcial ou total.">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="border-emerald-200 text-emerald-800 hover:bg-emerald-50"
+                                onClick={() => setSelected(item)}
+                              >
+                                <CircleDollarSign className="size-3.5" aria-hidden="true" />
+                                {isIncome ? "Registrar recebimento" : "Registrar pagamento"}
+                              </Button>
+                            </Tooltip>
+                          ) : null}
+                        </div>
+                      ) : item.status === "PARTIAL" && item.remainingAmount !== "0.00" ? (
+                        <div className="flex flex-wrap justify-end gap-2">
+                          <Tooltip content="Registre o valor que ainda falta receber ou pagar.">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="border-emerald-200 text-emerald-800 hover:bg-emerald-50"
+                              onClick={() => setSelected(item)}
+                            >
+                              <CircleDollarSign className="size-3.5" aria-hidden="true" />
+                              {isIncome ? "Registrar recebimento" : "Registrar pagamento"}
+                            </Button>
+                          </Tooltip>
+                          <Tooltip content="Estorne as movimentações no Histórico antes de alterar o planejamento.">
+                            <Link
+                              className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-3 text-xs text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              href={workspaceHref(workspaceId, "historico", month)}
+                            >
+                              <RotateCcw className="size-3.5" aria-hidden="true" />
+                              Estornar no Histórico para alterar
+                            </Link>
+                          </Tooltip>
+                        </div>
+                      ) : item.status === "PARTIAL" || item.status === "SETTLED" ? (
+                        <Tooltip content="Abra o Histórico e estorne as movimentações antes de ajustar o planejamento.">
+                          <Link
+                            className="inline-flex items-center gap-1.5 text-xs text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            href={workspaceHref(workspaceId, "historico", month)}
+                          >
+                            <RotateCcw className="size-3.5" aria-hidden="true" />
+                            Estornar no Histórico para alterar
+                          </Link>
+                        </Tooltip>
                       ) : (
                         <span className="text-xs text-muted-foreground">—</span>
                       )}
@@ -139,6 +228,22 @@ export function OccurrenceTable({ kind, title }: { kind: OccurrenceKind; title: 
         open={selected !== null}
         onOpenChange={(open) => {
           if (!open) setSelected(null);
+        }}
+      />
+      <OccurrenceEditDialog
+        key={editing?.id ?? "edit-closed"}
+        occurrence={editing}
+        open={editing !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditing(null);
+        }}
+      />
+      <OccurrenceCancelDialog
+        key={cancelling?.id ?? "cancel-closed"}
+        occurrence={cancelling}
+        open={cancelling !== null}
+        onOpenChange={(open) => {
+          if (!open) setCancelling(null);
         }}
       />
     </>

@@ -30,3 +30,4 @@
 | T026 | Documentar variáveis de ambiente em `.env.example`                           | T016        | Concluída em 2026-12-12                                                                      |
 | T027 | Aplicar migration SQLite pendente e restaurar seed demo                       | T005        | Concluída; tabela e membership demo confirmadas                                               |
 | T028 | Implementar edição e cancelamento seguros na API financeira                   | T008,T009   | Backend implementado; testes funcionais/unitários, typecheck, lint e OpenAPI passaram        |
+| T029 | Disponibilizar edição/cancelamento seguros na interface financeira            | T028        | Concluída; 7 E2E, typecheck, lint e build web passaram; parcial/concluído direcionam ao Histórico |

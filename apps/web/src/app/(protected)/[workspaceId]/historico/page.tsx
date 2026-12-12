@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { RotateCcw } from "lucide-react";
+import { ArrowLeft, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import type { Movement } from "@saldo/contracts";
 import { ApiClientError } from "@saldo/api-client";
@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableCell, TableHead, TableWrap } from "@/components/ui/table";
 import { EmptyState } from "@/components/layout/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
+import { Tooltip } from "@/components/ui/tooltip";
 import { useMovements } from "@/features/history/hooks";
 import { useReverseMovement } from "@/features/settlements/hooks";
 import { formatDate, formatMoney } from "@/lib/utils";
@@ -77,12 +78,18 @@ function ReverseDialog({
           />
         </label>
         <div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Cancelar
-          </Button>
-          <Button type="submit" variant="destructive" disabled={mutation.isPending}>
-            {mutation.isPending ? "Estornando…" : "Confirmar estorno"}
-          </Button>
+          <Tooltip content="Feche sem registrar o estorno.">
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
+              Voltar
+            </Button>
+          </Tooltip>
+          <Tooltip content="Registre o estorno com este motivo; o movimento original será preservado.">
+            <Button type="submit" variant="destructive" disabled={mutation.isPending}>
+              <RotateCcw className="size-3.5" aria-hidden="true" />
+              {mutation.isPending ? "Estornando…" : "Confirmar estorno"}
+            </Button>
+          </Tooltip>
         </div>
       </form>
     </Dialog>
@@ -101,7 +108,9 @@ export default function HistoryPage() {
         description="Consulte recebimentos, pagamentos e estornos registrados na competência selecionada."
         actions={
           <Button asChild variant="outline">
-            <Link href={workspaceHref(workspaceId, "historico/importar", month)}>Importar planilha</Link>
+            <Link href={workspaceHref(workspaceId, "historico/importar", month)}>
+              Importar planilha
+            </Link>
           </Button>
         }
       />
@@ -179,10 +188,18 @@ export default function HistoryPage() {
                     </TableCell>
                     <TableCell className="text-right">
                       {movement.kind === "SETTLEMENT" && !movement.reversed ? (
-                        <Button size="sm" variant="outline" onClick={() => setSelected(movement)}>
-                          <RotateCcw className="size-3.5" aria-hidden="true" />
-                          Estornar
-                        </Button>
+                        <Tooltip content="Registre um movimento inverso com um motivo e preserve este lançamento.">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="border-amber-200 text-amber-800 hover:bg-amber-50"
+                            onClick={() => setSelected(movement)}
+                          >
+                            <RotateCcw className="size-3.5" aria-hidden="true" />
+                            Estornar
+                          </Button>
+                        </Tooltip>
                       ) : (
                         <span className="text-xs text-muted-foreground">—</span>
                       )}

@@ -1,12 +1,14 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { ArrowLeft, CircleDollarSign } from "lucide-react";
 import type { Occurrence } from "@saldo/contracts";
 import { ApiClientError } from "@saldo/api-client";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog } from "@/components/ui/dialog";
+import { Tooltip } from "@/components/ui/tooltip";
 import { formatMoney, moneyInputToDecimal } from "@/lib/utils";
 import { useSettleOccurrence } from "@/features/settlements/hooks";
 
@@ -105,12 +107,18 @@ export function SettlementDialog({
           <Input maxLength={280} value={note} onChange={(event) => setNote(event.target.value)} />
         </label>
         <div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Cancelar
-          </Button>
-          <Button type="submit" disabled={mutation.isPending || !occurrence}>
-            {mutation.isPending ? "Salvando…" : "Confirmar movimentação"}
-          </Button>
+          <Tooltip content="Feche sem registrar a movimentação.">
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
+              Voltar
+            </Button>
+          </Tooltip>
+          <Tooltip content="Confirme o recebimento ou pagamento para atualizar os saldos.">
+            <Button type="submit" disabled={mutation.isPending || !occurrence}>
+              <CircleDollarSign className="size-3.5" aria-hidden="true" />
+              {mutation.isPending ? "Salvando…" : "Confirmar movimentação"}
+            </Button>
+          </Tooltip>
         </div>
       </form>
     </Dialog>

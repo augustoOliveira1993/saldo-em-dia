@@ -2,28 +2,8 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@saldo/api-client";
+import type { ExpenseRule, IncomeSource } from "@saldo/contracts";
 import { useWorkspaceContext } from "@/providers/app-providers";
-
-interface IncomeSource {
-  id: string;
-  name: string;
-  amount: string;
-  expectedDay: number;
-  category: string;
-  active: boolean;
-}
-
-interface ExpenseRule {
-  id: string;
-  name: string;
-  amount: string;
-  dueDay: number;
-  category: string;
-  active: boolean;
-  fundingType: "UNSPECIFIED" | "SHARED" | "INCOME_SOURCE";
-  fundingSourceId: string | null;
-  fundingSourceName: string | null;
-}
 
 export function useRules() {
   const { workspaceId, monthReady } = useWorkspaceContext();
@@ -85,5 +65,53 @@ export function useCreateExpenseRule() {
         body: { ...input, competence: month },
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["workspace", workspaceId] }),
+  });
+}
+
+export interface IncomeSourceUpdateInput {
+  version: number;
+  effectiveFrom: string;
+  name?: string;
+  amount?: string;
+  expectedDay?: number;
+  category?: string;
+  active?: boolean;
+}
+
+export interface ExpenseRuleUpdateInput {
+  version: number;
+  effectiveFrom: string;
+  name?: string;
+  category?: string;
+  amount?: string;
+  dueDay?: number;
+  fundingType?: "UNSPECIFIED" | "SHARED" | "INCOME_SOURCE";
+  fundingSourceId?: string;
+  active?: boolean;
+}
+
+export function useUpdateIncomeSource(sourceId: string) {
+  const { workspaceId } = useWorkspaceContext();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: IncomeSourceUpdateInput) =>
+      apiRequest<IncomeSource>("/v1/workspaces/" + workspaceId + "/income-sources/" + sourceId, {
+        method: "PATCH",
+        body: input,
+      }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["workspace", workspaceId] }),
+  });
+}
+
+export function useUpdateExpenseRule(ruleId: string) {
+  const { workspaceId } = useWorkspaceContext();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ExpenseRuleUpdateInput) =>
+      apiRequest<ExpenseRule>("/v1/workspaces/" + workspaceId + "/expense-rules/" + ruleId, {
+        method: "PATCH",
+        body: input,
+      }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["workspace", workspaceId] }),
   });
 }
