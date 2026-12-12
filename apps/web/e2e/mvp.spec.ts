@@ -22,6 +22,34 @@ test("demo dashboard presents the monthly balance and main sections", async ({ p
   await expect(page.getByText("Saldo projetado")).toBeVisible();
 });
 
+test("annual analysis shows cashflow, balances, monthly detail and recurring increases", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/demo/analises");
+
+  await expect(page.getByRole("heading", { name: "Análises", exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Ano do relatório" })).toBeVisible();
+  await expect(page.getByText("Recebido no ano", { exact: true })).toBeVisible();
+  await expect(page.getByText("Pago no ano", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recebido e pago por mês" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Saldo disponível e projeção" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Visão geral dos meses" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Contas que aumentaram" })).toBeVisible();
+  await expect(page.getByRole("img", { name: /Recebido e pago por mês/ })).toBeVisible();
+  await expect(page.getByRole("img", { name: /Saldo disponível e projeção/ })).toBeVisible();
+  await page.getByRole("button", { name: "Mais", exact: true }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Navegação" }).getByRole("link", { name: "Análises" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  const fitsViewport = await page.evaluate(
+    () => document.documentElement.scrollWidth <= window.innerWidth,
+  );
+  expect(fitsViewport).toBe(true);
+});
+
 test("a user can record a partial expense payment", async ({ page }) => {
   await page.goto("/demo/contas");
   await expect(page.getByRole("heading", { name: "Contas", exact: true })).toBeVisible();

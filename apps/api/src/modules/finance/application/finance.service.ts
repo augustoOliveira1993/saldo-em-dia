@@ -103,6 +103,10 @@ export class FinanceService {
     );
   }
 
+  getAnnualOverview(workspaceId: string, year: number) {
+    return this.repository.getAnnualOverview(workspaceId, year);
+  }
+
   generateMonth(workspaceId: string, competence: string, actor: ActorIdentity, requestId: string) {
     this.assertCompetence(competence);
     return this.repository.generateMonth(workspaceId, competence, actor, requestId);

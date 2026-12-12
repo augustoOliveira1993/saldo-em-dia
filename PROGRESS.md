@@ -236,3 +236,22 @@ Criar a primeira conta pela tela de login e concluir o onboarding; antes de prod
 - `pnpm --filter @saldo/api typecheck` passou; a compilação estrita isolada de `prisma/seed-personal-2026.ts` passou com `pnpm --filter @saldo/api exec tsc --ignoreConfig --noEmit --target ES2022 --module ESNext --moduleResolution Bundler --moduleDetection force --strict --skipLibCheck --types node --baseUrl ./node_modules --ignoreDeprecations 6.0 ../../prisma/seed-personal-2026.ts`; `pnpm --filter @saldo/api test:unit` passou (2 suítes, 5 testes).
 - `git diff --check` passou.
 - `pnpm --filter @saldo/api test:functional` não conseguiu iniciar os 9 testes porque Testcontainers não encontrou runtime. Tentei criar um banco temporário isolado no PostgreSQL local, mas a autenticação da URL local falhou antes da criação; nenhum banco PostgreSQL foi alterado.
+
+## Análises anuais do espaço financeiro — 2026-12-12
+
+- Adicionei `GET /v1/workspaces/:workspaceId/annual-overview?year=YYYY`, protegido pelo vínculo e papel do membro no espaço. A API calcula recebido, pago, resultado líquido, saldo disponível e projeção com os cálculos financeiros já usados no resumo mensal; os movimentos são agrupados pela data efetiva e os estornos são considerados.
+- A página Análises traz cartões de totais, gráfico mensal de recebimentos/pagamentos, linha de saldo disponível e projeção, resumo de cada competência e detalhamento expansível de orçamento, lançamentos, pendências e movimentações (incluindo competência original, método, observação e motivo de estorno).
+- Acrescentei comparação de contas recorrentes com a competência imediatamente anterior, mostrando valor anterior/atual, aumento em reais e percentual. Contas avulsas e meses sem uma ocorrência correspondente não são comparados. Meses anteriores ao início dos dados do espaço não são apresentados como zero.
+- Ajustei a ordem da navegação compacta para manter os quatro atalhos móveis e deixar Análises disponível na navegação completa; a verificação E2E também cobre o acesso por “Mais” e a largura em viewport de 390 px.
+- Preparação E2E: `DATABASE_PROVIDER=sqlite`, banco isolado `apps/web/.next-e2e-analysis/annual-overview-final.db`, migrations SQLite, `pnpm db:generate` e `pnpm db:seed`. A seed continha apenas dados demonstrativos e não tocou a base financeira pessoal.
+- Verificações: `pnpm --filter @saldo/contracts build`; typecheck de contracts, API e web; lint de API, web e specs E2E; `pnpm --filter @saldo/api test:unit` (5 testes); `pnpm --filter @saldo/api test:functional` (10 testes em PostgreSQL temporário isolado); `pnpm test:e2e` (9 testes passaram); `git diff --check`.
+- Build de produção: gerei o Prisma Client para SQLite com `pnpm db:generate` usando a base demonstrativa isolada e executei `pnpm exec turbo run build --filter=@saldo/web --force --env-mode=loose`; as 4 tarefas (contratos, auth, cliente da API e web) passaram e o Next compilou a rota `/[workspaceId]/analises`.
+
+## Seletor de competência — 2026-12-12
+
+- Substituí a lista vertical do cabeçalho por uma janela de seleção com navegação por ano e grade de 12 meses. O mês selecionado e o mês atual têm identificação visual e acessível; meses fora do intervalo continuam desabilitados. O período preserva a janela existente de 13 meses anteriores e dois meses futuros.
+- Incluí o atalho “Mês atual”, mantive a competência em `?month=YYYY-MM` e preservei a tela durante a troca. O app continua preparando ocorrências idempotentemente antes de mostrar os dados; carregamento e falha identificam a competência, com nova tentativa.
+- Acrescentei E2E para abrir/fechar por teclado, escolher um mês, retornar ao mês atual e conferir a janela em viewports de 390 px e 320 px.
+- Preparação E2E: migrations e seed executadas em bancos SQLite temporários isolados sob `prisma/sqlite/`; nenhuma base financeira local foi usada. Os arquivos temporários foram removidos após as verificações.
+- Verificações: `pnpm --filter @saldo/web typecheck`; `pnpm --filter @saldo/web lint`; `pnpm --filter @saldo/web exec eslint e2e/month-picker.spec.ts`; `pnpm test:e2e` (10 testes aprovados); `git diff --check` — todos passaram.
+- Build de produção: `pnpm --filter @saldo/web build` com `NEXT_DIST_DIR=.next-month-picker-build-2026-12-12` — compilação otimizada e geração das rotas passaram. `pnpm --filter @saldo/contracts build` e `pnpm --filter @saldo/api typecheck` também passaram para permitir a inicialização da API com as alterações locais de Análises.

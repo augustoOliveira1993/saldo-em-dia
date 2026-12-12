@@ -163,6 +163,110 @@ describe("finance API with PostgreSQL", () => {
     });
   });
 
+  test("returns annual cashflow details and consecutive recurring expense increases", async () => {
+    const current = competenceNow();
+    const previous = shiftCompetence(current, -1);
+    const year = Number(current.slice(0, 4));
+    const createdWorkspace = await request("POST", "/workspaces", {
+      name: "Análise financeira anual",
+      openingBalance: "1000.00",
+      startDate: `${previous}-01`,
+    });
+    expect(createdWorkspace.status).toBe(201);
+    const workspaceId = String(createdWorkspace.body.id);
+
+    const income = await request("POST", `/workspaces/${workspaceId}/income-sources`, {
+      name: "Receita recebida em outro mês",
+      amount: "700.00",
+      expectedDay: 10,
+      competence: previous,
+    });
+    const expense = await request("POST", `/workspaces/${workspaceId}/expense-rules`, {
+      name: "Conta com aumento anual",
+      category: "Moradia",
+      amount: "200.00",
+      dueDay: 15,
+      competence: previous,
+    });
+    expect(income.status).toBe(201);
+    expect(expense.status).toBe(201);
+
+    const expenseRule = await prisma.expenseRule.findFirstOrThrow({
+      where: { workspaceId, name: "Conta com aumento anual" },
+    });
+    const generated = await request(
+      "POST",
+      `/workspaces/${workspaceId}/months/${current}/generate`,
+    );
+    expect(generated.status).toBe(201);
+    const currentExpense = await prisma.monthlyOccurrence.findFirstOrThrow({
+      where: { workspaceId, expenseRuleId: expenseRule.id, competence: current },
+    });
+    const revised = await request(
+      "PATCH",
+      `/workspaces/${workspaceId}/expense-rules/${expenseRule.id}`,
+      { version: 1, effectiveFrom: current, amount: "250.00" },
+    );
+    expect(revised.status).toBe(200);
+
+    const received = await request(
+      "POST",
+      `/workspaces/${workspaceId}/occurrences/${String(income.body.id)}/settlements`,
+      { amount: "700.00", settledOn: today() },
+      { "idempotency-key": "functional-annual-receipt-key" },
+    );
+    const paid = await request(
+      "POST",
+      `/workspaces/${workspaceId}/occurrences/${currentExpense.id}/settlements`,
+      { amount: "100.00", settledOn: today() },
+      { "idempotency-key": "functional-annual-payment-key" },
+    );
+    expect(received.status).toBe(201);
+    expect(paid.status).toBe(201);
+
+    const report = await request("GET", `/workspaces/${workspaceId}/annual-overview?year=${year}`);
+    expect(report.status).toBe(200);
+    expect(report.body).toMatchObject({
+      year,
+      totals: {
+        received: "700.00",
+        paid: "100.00",
+        netFlow: "600.00",
+        availableBalance: "1600.00",
+      },
+    });
+    expect(report.body.expenseIncreases).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          expenseRuleId: expenseRule.id,
+          previousCompetence: previous,
+          competence: current,
+          previousAmount: "200.00",
+          currentAmount: "250.00",
+          increaseAmount: "50.00",
+          increasePercent: 25,
+        }),
+      ]),
+    );
+    const reportMonths = report.body.months as {
+      summary: { competence: string; received: string; paid: string };
+      movements: { occurrenceId: string }[];
+      occurrences: { id: string; expenseRuleId: string | null }[];
+    }[];
+    const currentMonth = reportMonths.find((month) => month.summary.competence === current);
+    expect(currentMonth?.summary).toMatchObject({ received: "700.00", paid: "100.00" });
+    expect(currentMonth?.movements).toHaveLength(2);
+    expect(currentMonth?.occurrences).toEqual(
+      expect.arrayContaining([expect.objectContaining({ expenseRuleId: expenseRule.id })]),
+    );
+
+    const invalidYear = await request(
+      "GET",
+      `/workspaces/${workspaceId}/annual-overview?year=1800`,
+    );
+    expect(invalidYear.status).toBe(400);
+  });
+
   test("persists a partial settlement, makes retries idempotent, and records reversals", async () => {
     const workspaceId = await createWorkspace("0.00", "Liquidação parcial");
     const source = await request("POST", `/workspaces/${workspaceId}/income-sources`, {

@@ -475,6 +475,15 @@ export class OccurrenceQueryDto {
   cursor?: string;
 }
 
+export class AnnualOverviewQueryDto {
+  @ApiProperty({ example: 2026, minimum: 1900, maximum: 2100 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1900)
+  @Max(2100)
+  year!: number;
+}
+
 export class MovementQueryDto {
   @ApiPropertyOptional({ example: "2026-12" })
   @IsOptional()

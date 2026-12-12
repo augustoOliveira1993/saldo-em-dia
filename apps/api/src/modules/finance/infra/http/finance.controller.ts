@@ -42,6 +42,7 @@ import {
   UpdateOccurrenceDto,
   UpdateExpenseRuleDto,
   UpdateIncomeSourceDto,
+  AnnualOverviewQueryDto,
 } from "./finance.dto.js";
 
 @ApiTags("session and workspaces")
@@ -91,6 +92,15 @@ export class FinanceController {
   @ApiOkResponse({ description: "Resumo mensal calculado a partir das movimentações válidas." })
   summary(@Param("workspaceId") workspaceId: string, @Param("month") month: string) {
     return this.finance.summary(workspaceId, month);
+  }
+
+  @Get("annual-overview")
+  @ApiOkResponse({ description: "Visão anual com saldos, movimentos e aumentos de recorrências." })
+  annualOverview(
+    @Param("workspaceId") workspaceId: string,
+    @Query() query: AnnualOverviewQueryDto,
+  ) {
+    return this.finance.getAnnualOverview(workspaceId, query.year);
   }
 
   @Post("months/:month/generate")

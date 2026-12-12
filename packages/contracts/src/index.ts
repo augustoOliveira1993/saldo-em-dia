@@ -111,6 +111,60 @@ export const monthSummarySchema = z.object({
   monthStatus: z.enum(["OPEN", "CLOSED"]),
 });
 
+export const annualOverviewMovementSchema = z.object({
+  id: z.string(),
+  occurrenceId: z.string(),
+  description: z.string(),
+  occurrenceCompetence: competenceSchema,
+  occurrenceKind: occurrenceKindSchema,
+  kind: movementKindSchema,
+  amount: moneySchema,
+  settledOn: dateSchema,
+  method: z.string().nullable(),
+  note: z.string().nullable(),
+  reason: z.string().nullable(),
+  reversed: z.boolean(),
+  createdAt: z.string().datetime(),
+});
+
+export const annualOverviewOccurrenceSchema = occurrenceSchema.extend({
+  expenseRuleId: z.string().nullable(),
+});
+
+export const annualOverviewMonthSchema = z.object({
+  summary: monthSummarySchema,
+  netFlow: moneySchema,
+  occurrences: z.array(annualOverviewOccurrenceSchema),
+  movements: z.array(annualOverviewMovementSchema),
+});
+
+export const annualExpenseIncreaseSchema = z.object({
+  expenseRuleId: z.string(),
+  previousCompetence: competenceSchema,
+  competence: competenceSchema,
+  description: z.string(),
+  category: z.string().nullable(),
+  previousAmount: moneySchema,
+  currentAmount: moneySchema,
+  increaseAmount: moneySchema,
+  increasePercent: z.number().nonnegative(),
+});
+
+export const annualOverviewSchema = z.object({
+  year: z.number().int(),
+  availableYears: z.array(z.number().int()),
+  totals: z.object({
+    received: moneySchema,
+    paid: moneySchema,
+    netFlow: moneySchema,
+    availableBalance: moneySchema.nullable(),
+    projectedBalance: moneySchema.nullable(),
+    asOf: dateSchema.nullable(),
+  }),
+  months: z.array(annualOverviewMonthSchema),
+  expenseIncreases: z.array(annualExpenseIncreaseSchema),
+});
+
 export const consolidatedSummarySchema = z.object({
   competence: competenceSchema,
   totals: z.object({ availableNow: moneySchema }),
@@ -186,6 +240,7 @@ export type ExpenseRule = z.infer<typeof expenseRuleSchema>;
 export type RecurrenceRules = z.infer<typeof recurrenceRulesSchema>;
 export type Movement = z.infer<typeof movementSchema>;
 export type MonthSummary = z.infer<typeof monthSummarySchema>;
+export type AnnualOverview = z.infer<typeof annualOverviewSchema>;
 export type ConsolidatedSummary = z.infer<typeof consolidatedSummarySchema>;
 export type HistoricalImportRow = z.infer<typeof historicalImportRowSchema>;
 export type HistoricalImportRequest = z.infer<typeof historicalImportRequestSchema>;

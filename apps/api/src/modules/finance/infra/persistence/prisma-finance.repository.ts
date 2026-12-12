@@ -8,6 +8,7 @@ import {
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type {
+  AnnualOverview,
   ConsolidatedSummary,
   HistoricalImportRequest,
   HistoricalImportResult,
@@ -114,6 +115,202 @@ export class PrismaFinanceRepository implements FinanceRepository {
 
   async getSummary(workspaceId: string, competence: string): Promise<MonthSummary> {
     return this.calculateSummary(this.prisma, workspaceId, competence);
+  }
+
+  async getAnnualOverview(workspaceId: string, year: number): Promise<AnnualOverview> {
+    const workspace = await this.prisma.financialWorkspace.findUnique({
+      where: { id: workspaceId },
+      include: { openingBalance: true },
+    });
+    if (!workspace?.openingBalance) {
+      throw new NotFoundException("Espaço financeiro não encontrado.");
+    }
+
+    const startCompetence = workspace.openingBalance.startDate.toISOString().slice(0, 7);
+    const firstCompetenceOfYear = `${year}-01`;
+    const endCompetence = `${year + 1}-01`;
+    const comparisonStart = `${year - 1}-12`;
+    const competences = Array.from(
+      { length: 12 },
+      (_, index) => `${year}-${String(index + 1).padStart(2, "0")}`,
+    ).filter((competence) => competence >= startCompetence);
+
+    const [occurrenceRows, movementRows, knownCompetences, summaries] = await Promise.all([
+      this.prisma.monthlyOccurrence.findMany({
+        where: {
+          workspaceId,
+          competence: { gte: comparisonStart, lt: endCompetence },
+        },
+        include: {
+          movements: {
+            include: { reversedBy: true },
+            orderBy: [{ settledOn: "asc" }, { createdAt: "asc" }],
+          },
+          fundingSource: { select: { name: true } },
+          expenseRule: { select: { id: true } },
+        },
+        orderBy: [{ competence: "asc" }, { expectedDate: "asc" }, { id: "asc" }],
+      }),
+      this.prisma.cashMovement.findMany({
+        where: {
+          workspaceId,
+          settledOn: {
+            gte: monthStart(firstCompetenceOfYear),
+            lt: monthStart(endCompetence),
+          },
+        },
+        include: {
+          occurrence: {
+            select: { description: true, competence: true, kind: true },
+          },
+          reversedBy: true,
+        },
+        orderBy: [{ settledOn: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+      }),
+      this.prisma.monthlyOccurrence.findMany({
+        where: { workspaceId },
+        select: { competence: true },
+        distinct: ["competence"],
+      }),
+      Promise.all(
+        competences.map((competence) =>
+          this.calculateSummary(this.prisma, workspaceId, competence),
+        ),
+      ),
+    ]);
+
+    const occurrencesByCompetence = new Map<string, typeof occurrenceRows>();
+    for (const occurrence of occurrenceRows) {
+      if (occurrence.competence < firstCompetenceOfYear) continue;
+      const existing = occurrencesByCompetence.get(occurrence.competence) ?? [];
+      existing.push(occurrence);
+      occurrencesByCompetence.set(occurrence.competence, existing);
+    }
+
+    const movementsByCompetence = new Map<string, typeof movementRows>();
+    for (const movement of movementRows) {
+      const competence = movement.settledOn.toISOString().slice(0, 7);
+      const existing = movementsByCompetence.get(competence) ?? [];
+      existing.push(movement);
+      movementsByCompetence.set(competence, existing);
+    }
+
+    const expensesByRuleAndCompetence = new Map<string, (typeof occurrenceRows)[number]>();
+    for (const occurrence of occurrenceRows) {
+      if (
+        !occurrence.expenseRuleId ||
+        occurrence.expectedCents === null ||
+        occurrence.cancelledAt
+      ) {
+        continue;
+      }
+      expensesByRuleAndCompetence.set(
+        `${occurrence.expenseRuleId}:${occurrence.competence}`,
+        occurrence,
+      );
+    }
+
+    const expenseIncreases: AnnualOverview["expenseIncreases"] = [];
+    for (const occurrence of occurrenceRows) {
+      if (
+        occurrence.competence < firstCompetenceOfYear ||
+        occurrence.competence >= endCompetence ||
+        !occurrence.expenseRuleId ||
+        occurrence.expectedCents === null ||
+        occurrence.cancelledAt
+      ) {
+        continue;
+      }
+      const previousCompetence = addMonths(occurrence.competence, -1);
+      const previous = expensesByRuleAndCompetence.get(
+        `${occurrence.expenseRuleId}:${previousCompetence}`,
+      );
+      if (
+        !previous ||
+        previous.expectedCents === null ||
+        occurrence.expectedCents <= previous.expectedCents
+      ) {
+        continue;
+      }
+      const increaseCents = occurrence.expectedCents - previous.expectedCents;
+      expenseIncreases.push({
+        expenseRuleId: occurrence.expenseRuleId,
+        previousCompetence,
+        competence: occurrence.competence,
+        description: occurrence.description,
+        category: occurrence.category,
+        previousAmount: centsToMoney(previous.expectedCents),
+        currentAmount: centsToMoney(occurrence.expectedCents),
+        increaseAmount: centsToMoney(increaseCents),
+        increasePercent: Number((increaseCents * 10_000n) / previous.expectedCents) / 100,
+      });
+    }
+    expenseIncreases.sort(
+      (first, second) =>
+        first.competence.localeCompare(second.competence) ||
+        first.description.localeCompare(second.description, "pt-BR"),
+    );
+
+    const months: AnnualOverview["months"] = summaries.map((summary) => ({
+      summary,
+      netFlow: centsToMoney(
+        parseMoneyToCents(summary.received, true) - parseMoneyToCents(summary.paid, true),
+      ),
+      occurrences: (occurrencesByCompetence.get(summary.competence) ?? []).map((occurrence) => ({
+        ...serializeOccurrence(occurrence as OccurrenceWithMovements),
+        expenseRuleId: occurrence.expenseRuleId,
+      })),
+      movements: (movementsByCompetence.get(summary.competence) ?? []).map((movement) => ({
+        id: movement.id,
+        occurrenceId: movement.occurrenceId,
+        description: movement.occurrence.description,
+        occurrenceCompetence: movement.occurrence.competence,
+        occurrenceKind: movement.occurrence.kind,
+        kind: movement.kind,
+        amount: centsToMoney(
+          movement.signedAmountCents < 0n
+            ? -movement.signedAmountCents
+            : movement.signedAmountCents,
+        ),
+        settledOn: movement.settledOn.toISOString().slice(0, 10),
+        method: movement.method,
+        note: movement.note,
+        reason: movement.reason,
+        reversed: Boolean(movement.reversedBy),
+        createdAt: movement.createdAt.toISOString(),
+      })),
+    }));
+
+    const availableYears = new Set<number>([
+      Number(startCompetence.slice(0, 4)),
+      Number(dateInTimezone(new Date(), workspace.timezone).slice(0, 4)),
+      year,
+      ...knownCompetences.map((entry) => Number(entry.competence.slice(0, 4))),
+    ]);
+    const receivedCents = summaries.reduce(
+      (total, summary) => total + parseMoneyToCents(summary.received, true),
+      0n,
+    );
+    const paidCents = summaries.reduce(
+      (total, summary) => total + parseMoneyToCents(summary.paid, true),
+      0n,
+    );
+    const latestSummary = summaries.at(-1);
+
+    return {
+      year,
+      availableYears: [...availableYears].sort((first, second) => first - second),
+      totals: {
+        received: centsToMoney(receivedCents),
+        paid: centsToMoney(paidCents),
+        netFlow: centsToMoney(receivedCents - paidCents),
+        availableBalance: latestSummary?.availableNow ?? null,
+        projectedBalance: latestSummary?.projectedBalance ?? null,
+        asOf: latestSummary?.asOf ?? null,
+      },
+      months,
+      expenseIncreases,
+    };
   }
 
   async getConsolidatedSummary(

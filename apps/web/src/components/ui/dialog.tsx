@@ -2,7 +2,7 @@
 
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 export function Dialog({
@@ -13,6 +13,7 @@ export function Dialog({
   children,
   footer,
   className,
+  trigger,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -21,9 +22,11 @@ export function Dialog({
   children: ReactNode;
   footer?: ReactNode;
   className?: string;
+  trigger?: ReactElement;
 }) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+      {trigger ? <DialogPrimitive.Trigger asChild>{trigger}</DialogPrimitive.Trigger> : null}
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[#102a25]/45 backdrop-blur-[1px] data-[state=open]:animate-in data-[state=closed]:animate-out" />
         <DialogPrimitive.Content
@@ -34,7 +37,9 @@ export function Dialog({
         >
           <div className="flex items-start justify-between gap-4">
             <div className="space-y-1">
-              <DialogPrimitive.Title className="text-base font-semibold">{title}</DialogPrimitive.Title>
+              <DialogPrimitive.Title className="text-base font-semibold">
+                {title}
+              </DialogPrimitive.Title>
               {description ? (
                 <DialogPrimitive.Description className="text-sm leading-5 text-muted-foreground">
                   {description}
@@ -49,7 +54,11 @@ export function Dialog({
             </DialogPrimitive.Close>
           </div>
           <div>{children}</div>
-          {footer ? <div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">{footer}</div> : null}
+          {footer ? (
+            <div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
+              {footer}
+            </div>
+          ) : null}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

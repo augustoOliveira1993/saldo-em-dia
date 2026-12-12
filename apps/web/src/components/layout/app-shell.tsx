@@ -2,7 +2,7 @@
 
 import {
   ArrowLeftRight,
-  CalendarDays,
+  ChartNoAxesCombined,
   ChevronDown,
   CircleUserRound,
   CreditCard,
@@ -23,6 +23,7 @@ import type { Session, Workspace } from "@saldo/contracts";
 import { apiRequest } from "@saldo/api-client";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { MonthCompetencePicker } from "@/components/layout/month-competence-picker";
 import {
   Select,
   SelectContent,
@@ -31,7 +32,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useWorkspaceContext } from "@/providers/app-providers";
-import { competenceLabel, currentCompetence } from "@/lib/utils";
+import { competenceLabel } from "@/lib/utils";
 import { workspaceHref, workspacePath } from "@/lib/workspace-navigation";
 
 const navigation = [
@@ -39,19 +40,12 @@ const navigation = [
   { id: "consolidado", label: "Visão consolidada", icon: Layers3 },
   { id: "receitas", label: "Receitas", icon: WalletCards },
   { id: "contas", label: "Contas", icon: CreditCard },
+  { id: "analises", label: "Análises", icon: ChartNoAxesCombined },
   { id: "recorrencias", label: "Recorrências", icon: Repeat2 },
   { id: "historico", label: "Histórico", icon: History },
   { id: "configuracoes", label: "Configurações", icon: Settings2 },
   { id: "fluxos", label: "Fluxo de caixa", icon: ArrowLeftRight },
 ];
-
-function monthOptions(): string[] {
-  const [year, month] = currentCompetence().split("-").map(Number);
-  return Array.from({ length: 16 }, (_, index) => {
-    const date = new Date(Date.UTC(year!, month! - 13 + index, 1));
-    return date.getUTCFullYear() + "-" + String(date.getUTCMonth() + 1).padStart(2, "0");
-  });
-}
 
 export function AppShell({
   workspaceId,
@@ -70,9 +64,9 @@ export function AppShell({
     queryFn: () => apiRequest<Session>("/v1/session"),
   });
   const currentScreen =
-    navigation.find((item) => pathname.startsWith(workspacePath(workspaceId, item.id)))?.id ?? "dashboard";
+    navigation.find((item) => pathname.startsWith(workspacePath(workspaceId, item.id)))?.id ??
+    "dashboard";
   const workspaces = session.data?.workspaces ?? [];
-  const monthList = monthOptions();
 
   async function logout() {
     queryClient.clear();
@@ -128,14 +122,18 @@ export function AppShell({
   }
 
   function switchWorkspace(nextWorkspaceId: string) {
-    if (nextWorkspaceId !== workspaceId) router.push(workspaceHref(nextWorkspaceId, currentScreen, month));
+    if (nextWorkspaceId !== workspaceId)
+      router.push(workspaceHref(nextWorkspaceId, currentScreen, month));
     setMenuOpen(false);
   }
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
       <aside className="sticky top-0 hidden h-screen flex-col bg-[var(--sidebar)] px-3 py-5 text-white lg:flex">
-        <Link href={workspaceHref(workspaceId, "dashboard", month)} className="mb-7 flex items-center gap-3 px-2">
+        <Link
+          href={workspaceHref(workspaceId, "dashboard", month)}
+          className="mb-7 flex items-center gap-3 px-2"
+        >
           <span className="flex size-9 items-center justify-center rounded-md bg-white/10">
             <span className="size-3 rounded-sm bg-[#8bc9ae]" />
           </span>
@@ -191,7 +189,10 @@ export function AppShell({
             >
               <Menu className="size-4" aria-hidden="true" />
             </Button>
-            <Link href={workspaceHref(workspaceId, "dashboard", month)} className="hidden font-semibold tracking-tight sm:block lg:hidden">
+            <Link
+              href={workspaceHref(workspaceId, "dashboard", month)}
+              className="hidden font-semibold tracking-tight sm:block lg:hidden"
+            >
               Saldo em Dia
             </Link>
             <WorkspaceSwitcher
@@ -205,28 +206,16 @@ export function AppShell({
               <span>Planejamento mensal</span>
             </div>
             <div className="ml-auto flex items-center gap-2">
-              <label htmlFor="competence-select" className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
-                <CalendarDays className="size-4" aria-hidden="true" />
-                Competência
-              </label>
-              <Select value={month} onValueChange={setMonth}>
-                <SelectTrigger id="competence-select" aria-label="Selecionar competência" className="min-w-[150px] max-[380px]:min-w-[116px]">
-                  <SelectValue className="min-w-0 truncate">{competenceLabel(month)}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {monthList.map((value) => (
-                    <SelectItem key={value} value={value}>
-                      {competenceLabel(value)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <MonthCompetencePicker value={month} onValueChange={setMonth} />
               <div className="hidden size-9 items-center justify-center rounded-full bg-accent text-xs font-semibold text-primary sm:flex">
                 {(session.data?.actor.name?.[0] ?? "S").toLocaleUpperCase("pt-BR")}
               </div>
             </div>
           </div>
-          <nav aria-label="Navegação móvel" className="flex gap-1 overflow-x-auto px-3 pb-2 lg:hidden">
+          <nav
+            aria-label="Navegação móvel"
+            className="flex gap-1 overflow-x-auto px-3 pb-2 lg:hidden"
+          >
             {navigation.slice(0, 4).map((item) => {
               const Icon = item.icon;
               const active = currentScreen === item.id;
@@ -255,8 +244,14 @@ export function AppShell({
 
         <main className="mx-auto min-h-[calc(100vh-68px)] max-w-[1440px] px-4 pb-12 pt-6 sm:px-6 sm:pt-8 lg:px-8">
           {monthError ? (
-            <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-destructive">
-              <span>Não foi possível preparar os lançamentos deste mês. Tente novamente.</span>
+            <div
+              role="alert"
+              className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-destructive"
+            >
+              <span>
+                Não foi possível preparar os lançamentos de {competenceLabel(month)}. Verifique a
+                conexão e tente novamente.
+              </span>
               <Button
                 variant="outline"
                 size="sm"
@@ -270,7 +265,7 @@ export function AppShell({
               </Button>
             </div>
           ) : null}
-          {monthReady ? children : <PageLoading />}
+          {monthReady ? children : <PageLoading month={month} />}
         </main>
       </div>
 
@@ -294,9 +289,15 @@ export function AppShell({
   );
 }
 
-function PageLoading() {
+function PageLoading({ month }: { month: string }) {
   return (
-    <section aria-label="Preparando o mês" className="space-y-5">
+    <section
+      aria-label={`Preparando a competência ${competenceLabel(month)}`}
+      className="space-y-5"
+    >
+      <p role="status" className="sr-only">
+        Preparando os lançamentos de {competenceLabel(month)}.
+      </p>
       <div className="space-y-2">
         <div className="h-7 w-48 animate-pulse rounded bg-muted" />
         <div className="h-4 w-72 max-w-full animate-pulse rounded bg-muted" />

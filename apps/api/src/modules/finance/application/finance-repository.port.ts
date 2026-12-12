@@ -4,6 +4,7 @@ import type {
   HistoricalImportRequest,
   HistoricalImportResult,
   MonthSummary,
+  AnnualOverview,
   IncomeSource as IncomeSourceContract,
   ExpenseRule as ExpenseRuleContract,
   Occurrence,
@@ -41,6 +42,7 @@ export interface FinanceRepository {
     requestId: string,
   ): Promise<{ id: string; name: string }>;
   getSummary(workspaceId: string, competence: string): Promise<MonthSummary>;
+  getAnnualOverview(workspaceId: string, year: number): Promise<AnnualOverview>;
   generateMonth(
     workspaceId: string,
     competence: string,
