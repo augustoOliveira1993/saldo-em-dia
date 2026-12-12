@@ -1,7 +1,17 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { ArrowLeft, PauseCircle, PencilLine, PlayCircle, Plus, Repeat2, Save } from "lucide-react";
+import {
+  Archive,
+  ArrowLeft,
+  Eye,
+  EyeOff,
+  PencilLine,
+  PlayCircle,
+  Plus,
+  Repeat2,
+  Save,
+} from "lucide-react";
 import type { ExpenseRule, IncomeSource } from "@saldo/contracts";
 import { ApiClientError } from "@saldo/api-client";
 import { Alert } from "@/components/ui/alert";
@@ -177,11 +187,15 @@ function RuleDialog({
 export default function RecurrencesPage() {
   const [dialogKind, setDialogKind] = useState<RuleKind | null>(null);
   const [selectedRule, setSelectedRule] = useState<SelectedRule | null>(null);
+  const [showInactiveRules, setShowInactiveRules] = useState(false);
   const { workspaceId } = useWorkspaceContext();
   const rules = useRules();
   const session = useSession();
   const role = session.data?.workspaces.find((workspace) => workspace.id === workspaceId)?.role;
   const canWrite = role === "OWNER" || role === "EDITOR";
+  const inactiveCount =
+    (rules.data?.incomes.filter((rule) => !rule.active).length ?? 0) +
+    (rules.data?.expenses.filter((rule) => !rule.active).length ?? 0);
   return (
     <section>
       <PageHeader
@@ -189,25 +203,52 @@ export default function RecurrencesPage() {
         title="Recorrências"
         description="Cadastre receitas e contas que se repetem. O sistema gera uma ocorrência por competência, sem duplicar lançamentos."
         actions={
-          canWrite ? (
+          canWrite || inactiveCount > 0 ? (
             <>
-              <Tooltip content="Cadastre uma receita que se repete por competência.">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="border-sky-200 text-sky-800 hover:bg-sky-50"
-                  onClick={() => setDialogKind("INCOME")}
+              {inactiveCount > 0 ? (
+                <Tooltip
+                  content={
+                    showInactiveRules
+                      ? "Oculte as recorrências removidas da lista."
+                      : `Mostre ${inactiveCount} recorrência(s) removida(s) para poder reativá-las.`
+                  }
                 >
-                  <Plus className="size-4" aria-hidden="true" />
-                  Nova receita
-                </Button>
-              </Tooltip>
-              <Tooltip content="Cadastre uma conta recorrente e escolha de qual saldo ela sai.">
-                <Button type="button" onClick={() => setDialogKind("EXPENSE")}>
-                  <Plus className="size-4" aria-hidden="true" />
-                  Nova conta
-                </Button>
-              </Tooltip>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    aria-pressed={showInactiveRules}
+                    onClick={() => setShowInactiveRules((visible) => !visible)}
+                  >
+                    {showInactiveRules ? (
+                      <EyeOff className="size-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="size-4" aria-hidden="true" />
+                    )}
+                    {showInactiveRules ? "Ocultar inativas" : "Mostrar inativas"}
+                  </Button>
+                </Tooltip>
+              ) : null}
+              {canWrite ? (
+                <>
+                  <Tooltip content="Cadastre uma receita que se repete por competência.">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="border-sky-200 text-sky-800 hover:bg-sky-50"
+                      onClick={() => setDialogKind("INCOME")}
+                    >
+                      <Plus className="size-4" aria-hidden="true" />
+                      Nova receita
+                    </Button>
+                  </Tooltip>
+                  <Tooltip content="Cadastre uma conta recorrente e escolha de qual saldo ela sai.">
+                    <Button type="button" onClick={() => setDialogKind("EXPENSE")}>
+                      <Plus className="size-4" aria-hidden="true" />
+                      Nova conta
+                    </Button>
+                  </Tooltip>
+                </>
+              ) : null}
             </>
           ) : null
         }
@@ -232,116 +273,126 @@ export default function RecurrencesPage() {
               rule,
             })),
           },
-        ].map((group) => (
-          <Card key={group.kind} className="overflow-hidden">
-            <div className="flex items-center justify-between border-b p-4 sm:px-5">
-              <div>
-                <h2 className="text-sm font-semibold">{group.title}</h2>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {group.entries.filter((entry) => entry.rule.active).length} ativa(s) ·{" "}
-                  {group.entries.filter((entry) => !entry.rule.active).length} inativa(s)
-                </p>
+        ].map((group) => {
+          const visibleEntries = group.entries.filter(
+            (entry) => entry.rule.active || showInactiveRules,
+          );
+          const hasInactiveEntries = group.entries.some((entry) => !entry.rule.active);
+          return (
+            <Card key={group.kind} className="overflow-hidden">
+              <div className="flex items-center justify-between border-b p-4 sm:px-5">
+                <div>
+                  <h2 className="text-sm font-semibold">{group.title}</h2>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {group.entries.filter((entry) => entry.rule.active).length} ativa(s) ·{" "}
+                    {group.entries.filter((entry) => !entry.rule.active).length} inativa(s)
+                  </p>
+                </div>
+                <Repeat2 className="size-4 text-primary" aria-hidden="true" />
               </div>
-              <Repeat2 className="size-4 text-primary" aria-hidden="true" />
-            </div>
-            {rules.isPending ? (
-              <div className="space-y-3 p-5">
-                <div className="h-12 animate-pulse rounded bg-muted" />
-                <div className="h-12 animate-pulse rounded bg-muted" />
-              </div>
-            ) : group.entries.length === 0 ? (
-              <EmptyState
-                title="Sem regras recorrentes"
-                description="Cadastre uma regra para gerar esse lançamento automaticamente a cada mês."
-              />
-            ) : (
-              <ul className="divide-y">
-                {group.entries.map(({ kind, rule }) => (
-                  <li key={rule.id} className="flex flex-col gap-3 px-4 py-4 sm:px-5">
-                    <span className="min-w-0">
-                      <span className="block break-words text-sm font-medium">{rule.name}</span>
-                      <span className="mt-1 block text-xs text-muted-foreground">
-                        {rule.category} · dia{" "}
-                        {kind === "INCOME"
-                          ? (rule as IncomeSource).expectedDay
-                          : (rule as ExpenseRule).dueDay}
-                      </span>
-                      {kind === "EXPENSE" ? (
+              {rules.isPending ? (
+                <div className="space-y-3 p-5">
+                  <div className="h-12 animate-pulse rounded bg-muted" />
+                  <div className="h-12 animate-pulse rounded bg-muted" />
+                </div>
+              ) : visibleEntries.length === 0 ? (
+                <EmptyState
+                  title={group.entries.length > 0 ? "Sem regras ativas" : "Sem regras recorrentes"}
+                  description={
+                    hasInactiveEntries
+                      ? "As recorrências removidas estão ocultas. Mostre as inativas se quiser reativar alguma."
+                      : "Cadastre uma regra para gerar esse lançamento automaticamente a cada mês."
+                  }
+                />
+              ) : (
+                <ul className="divide-y">
+                  {visibleEntries.map(({ kind, rule }) => (
+                    <li key={rule.id} className="flex flex-col gap-3 px-4 py-4 sm:px-5">
+                      <span className="min-w-0">
+                        <span className="block break-words text-sm font-medium">{rule.name}</span>
                         <span className="mt-1 block text-xs text-muted-foreground">
-                          Sai de{" "}
-                          {expenseFundingLabel(
-                            (rule as ExpenseRule).fundingType,
-                            (rule as ExpenseRule).fundingSourceName,
-                          )}
+                          {rule.category} · dia{" "}
+                          {kind === "INCOME"
+                            ? (rule as IncomeSource).expectedDay
+                            : (rule as ExpenseRule).dueDay}
                         </span>
-                      ) : null}
-                    </span>
-                    <span className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="flex shrink-0 items-center gap-2">
-                        <span className="text-sm font-semibold">{formatMoney(rule.amount)}</span>
-                        <Badge variant={rule.active ? "success" : "outline"}>
-                          {rule.active ? "Ativa" : "Inativa"}
-                        </Badge>
+                        {kind === "EXPENSE" ? (
+                          <span className="mt-1 block text-xs text-muted-foreground">
+                            Sai de{" "}
+                            {expenseFundingLabel(
+                              (rule as ExpenseRule).fundingType,
+                              (rule as ExpenseRule).fundingSourceName,
+                            )}
+                          </span>
+                        ) : null}
                       </span>
-                      {canWrite ? (
-                        <span className="flex flex-wrap gap-2">
-                          <Tooltip
-                            content={`Edite o valor, a descrição e a competência efetiva de ${rule.name}.`}
-                          >
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              className="border-sky-200 text-sky-800 hover:bg-sky-50"
-                              aria-label={`Editar ${rule.name}`}
-                              onClick={() => setSelectedRule({ kind, rule, mode: "edit" })}
-                            >
-                              <PencilLine className="size-3.5" aria-hidden="true" />
-                              Editar
-                            </Button>
-                          </Tooltip>
-                          <Tooltip
-                            content={
-                              rule.active
-                                ? `Interrompa a geração de ${rule.name} sem apagar lançamentos já criados.`
-                                : `Volte a gerar ${rule.name} a partir da competência escolhida.`
-                            }
-                          >
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              className={
-                                rule.active
-                                  ? "border-red-200 text-red-700 hover:bg-red-50"
-                                  : "border-emerald-200 text-emerald-800 hover:bg-emerald-50"
-                              }
-                              aria-label={`${rule.active ? "Desativar" : "Reativar"} ${rule.name}`}
-                              onClick={() =>
-                                setSelectedRule({
-                                  kind,
-                                  rule,
-                                  mode: rule.active ? "deactivate" : "reactivate",
-                                })
-                              }
-                            >
-                              {rule.active ? (
-                                <PauseCircle className="size-3.5" aria-hidden="true" />
-                              ) : (
-                                <PlayCircle className="size-3.5" aria-hidden="true" />
-                              )}
-                              {rule.active ? "Desativar" : "Reativar"}
-                            </Button>
-                          </Tooltip>
+                      <span className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="flex shrink-0 items-center gap-2">
+                          <span className="text-sm font-semibold">{formatMoney(rule.amount)}</span>
+                          <Badge variant={rule.active ? "success" : "outline"}>
+                            {rule.active ? "Ativa" : "Inativa"}
+                          </Badge>
                         </span>
-                      ) : null}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-        ))}
+                        {canWrite ? (
+                          <span className="flex flex-wrap gap-2">
+                            <Tooltip
+                              content={`Edite o valor, a descrição e a competência efetiva de ${rule.name}.`}
+                            >
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="border-sky-200 text-sky-800 hover:bg-sky-50"
+                                aria-label={`Editar ${rule.name}`}
+                                onClick={() => setSelectedRule({ kind, rule, mode: "edit" })}
+                              >
+                                <PencilLine className="size-3.5" aria-hidden="true" />
+                                Editar
+                              </Button>
+                            </Tooltip>
+                            <Tooltip
+                              content={
+                                rule.active
+                                  ? `Remova ${rule.name} da lista ativa e interrompa novas gerações. Para remover lançamentos já criados, cancele-os em Contas ou Receitas.`
+                                  : `Volte a gerar ${rule.name} a partir da competência escolhida.`
+                              }
+                            >
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className={
+                                  rule.active
+                                    ? "border-red-200 text-red-700 hover:bg-red-50"
+                                    : "border-emerald-200 text-emerald-800 hover:bg-emerald-50"
+                                }
+                                aria-label={`${rule.active ? "Remover recorrência" : "Reativar"} ${rule.name}`}
+                                onClick={() =>
+                                  setSelectedRule({
+                                    kind,
+                                    rule,
+                                    mode: rule.active ? "deactivate" : "reactivate",
+                                  })
+                                }
+                              >
+                                {rule.active ? (
+                                  <Archive className="size-3.5" aria-hidden="true" />
+                                ) : (
+                                  <PlayCircle className="size-3.5" aria-hidden="true" />
+                                )}
+                                {rule.active ? "Remover" : "Reativar"}
+                              </Button>
+                            </Tooltip>
+                          </span>
+                        ) : null}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          );
+        })}
       </div>
       <RuleDialog
         key={`rule-create-${dialogKind ?? "closed"}`}

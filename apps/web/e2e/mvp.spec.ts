@@ -138,7 +138,7 @@ test("edit errors for conflict and forbidden status keep the form values", async
   expect(patchCount).toBe(2);
 });
 
-test("recurrence edits show their effective competence and deactivation keeps the rule", async ({
+test("recurrence edits show their effective competence and removal archives the rule", async ({
   page,
 }) => {
   await page.goto("/demo/recorrencias");
@@ -167,20 +167,49 @@ test("recurrence edits show their effective competence and deactivation keeps th
   const updatedRuleButton = page.getByRole("button", { name: "Editar " + updatedName });
   await expect(updatedRuleButton).toBeVisible();
 
-  const deactivateButton = page.getByRole("button", { name: "Desativar " + updatedName });
-  await deactivateButton.hover();
-  await expect(page.getByRole("tooltip")).toContainText("sem apagar lançamentos já criados");
-  await deactivateButton.click();
-  const disableDialog = page.getByRole("dialog", { name: "Desativar regra recorrente?" });
+  const removeButton = page.getByRole("button", { name: "Remover recorrência " + updatedName });
+  await removeButton.hover();
+  await expect(page.getByRole("tooltip")).toContainText("cancele-os em Contas ou Receitas");
+  await removeButton.click();
+  const disableDialog = page.getByRole("dialog", { name: "Remover recorrência?" });
+  await expect(disableDialog.getByText(/continuam nas telas Contas ou Receitas/i)).toBeVisible();
+  await disableDialog.getByRole("button", { name: "Remover recorrência" }).click();
+  await expect(page.getByRole("button", { name: "Editar " + updatedName })).toHaveCount(0);
+
+  const expenseName = "E2E conta recorrente " + Date.now();
+  await page.getByRole("button", { name: "Nova conta", exact: true }).click();
+  const expenseDialog = page.getByRole("dialog", { name: "Nova conta recorrente" });
+  await expenseDialog.getByLabel("Nome").fill(expenseName);
+  await expenseDialog.getByLabel("Categoria").fill("Serviços E2E");
+  await expenseDialog.getByLabel("Valor mensal").fill("80,00");
+  await expenseDialog.getByLabel("Dia esperado").fill("12");
+  await expenseDialog.getByRole("button", { name: "Criar recorrência" }).click();
+  await expect(expenseDialog).toBeHidden();
   await expect(
-    disableDialog.getByText(/ocorrências já geradas permanecem no histórico/i),
+    page.getByRole("button", { name: "Remover recorrência " + expenseName }),
   ).toBeVisible();
-  await disableDialog.getByRole("button", { name: "Confirmar desativação" }).click();
+  await page.getByRole("button", { name: "Remover recorrência " + expenseName }).click();
+  const removeExpenseDialog = page.getByRole("dialog", { name: "Remover recorrência?" });
+  await removeExpenseDialog.getByRole("button", { name: "Remover recorrência" }).click();
+  await expect(page.getByRole("button", { name: "Editar " + expenseName })).toHaveCount(0);
+
+  const showInactive = page.getByRole("button", { name: "Mostrar inativas" });
+  await expect(showInactive).toBeVisible();
+  await showInactive.hover();
+  await expect(page.getByRole("tooltip")).toContainText("para poder reativá-las");
+  await showInactive.click();
   const rule = page
     .locator("li")
     .filter({ has: page.getByRole("button", { name: "Reativar " + updatedName }) });
   await expect(rule.getByText("Inativa")).toBeVisible();
   await expect(page.getByRole("button", { name: "Reativar " + updatedName })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reativar " + expenseName })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ocultar inativas" })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const fitsViewport = await page.evaluate(
+    () => document.documentElement.scrollWidth <= window.innerWidth,
+  );
+  expect(fitsViewport).toBe(true);
 });
 
 test("viewers see financial records as read-only", async ({ page }) => {

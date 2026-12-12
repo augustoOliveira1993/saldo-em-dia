@@ -217,3 +217,11 @@ Criar a primeira conta pela tela de login e concluir o onboarding; antes de prod
 - Preparação e execução: `pnpm db:generate` passou; `pnpm db:deploy` confirmou 2 migrations sem pendências; `pnpm db:seed:personal-2026` concluiu com 1 conta proprietária, 1 espaço, 2 fontes de renda, 7 regras recorrentes, 58 ocorrências e 49 movimentações.
 - Verificação: compilação estrita isolada de `prisma/seed-personal-2026.ts` passou; reconciliação somente leitura com a planilha confirmou 39 de 39 despesas, sem diferenças, todas compartilhadas e pagas; salários de julho a novembro integralmente recebidos; itens de dezembro planejados e sem baixa.
 - `pnpm exec prettier --write package.json apps/api/package.json prisma/seed-personal-2026.ts` passou. Build e testes não foram executados, pois a alteração é uma seed e não muda regras ou fluxos da aplicação.
+
+## Remoção de recorrências — 2026-12-12
+
+- Troquei a ação “Desativar” por “Remover” para receitas e contas recorrentes. A regra arquivada some da lista ativa; “Mostrar inativas” permite consultar e reativar regras arquivadas.
+- A confirmação esclarece que a remoção interrompe novas gerações, preserva lançamentos já criados e orienta a cancelá-los em Contas ou Receitas caso necessário. Mantive a regra financeira de preservar histórico e pagamentos.
+- Preparação: `pnpm --filter @saldo/api prisma:migrate:deploy` e `pnpm db:seed` em SQLite temporário, com `AUTH_MODE=demo` e portas E2E 4317/4318.
+- Validações: `pnpm --filter @saldo/web typecheck`; `pnpm --filter @saldo/web lint`; `pnpm --filter @saldo/web exec eslint e2e/mvp.spec.ts`; `pnpm test:e2e` (7 testes passaram); depois dos ajustes de texto e viewport, o E2E focado de recorrências passou (1 teste, incluindo viewport de 390 px); `pnpm exec prettier --write` nos três arquivos alterados.
+- O arquivo local `prisma/saldo-e2e-recorrencias-2026-12-12.db` contém somente dados de demonstração e não será incluído no commit. A política do executor bloqueou a exclusão desse artefato temporário.

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { ArrowLeft, PauseCircle, PlayCircle, Save } from "lucide-react";
+import { Archive, ArrowLeft, PlayCircle, Save } from "lucide-react";
 import type { ExpenseRule, IncomeSource } from "@saldo/contracts";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -178,12 +178,12 @@ export function RecurrenceRuleEditor({
   const actionTitle = isEditing
     ? "Editar recorrência"
     : isDeactivating
-      ? "Desativar regra recorrente?"
+      ? "Remover recorrência?"
       : "Reativar regra recorrente?";
   const actionVerb = isEditing
     ? "Salvar alteração"
     : isDeactivating
-      ? "Confirmar desativação"
+      ? "Remover recorrência"
       : "Confirmar reativação";
 
   return (
@@ -260,7 +260,7 @@ export function RecurrenceRuleEditor({
         ) : (
           <p className="text-sm text-muted-foreground">
             {isDeactivating
-              ? "As ocorrências já geradas permanecem no histórico. A regra deixará de gerar novos lançamentos a partir da competência escolhida."
+              ? "A regra será arquivada e deixará de gerar novos lançamentos a partir da competência escolhida. Lançamentos já gerados continuam nas telas Contas ou Receitas; para removê-los do planejamento, cancele cada um nessa tela."
               : "A regra voltará a gerar lançamentos a partir da competência escolhida. O histórico anterior será mantido."}
           </p>
         )}
@@ -296,7 +296,7 @@ export function RecurrenceRuleEditor({
               isEditing
                 ? "Aplique a revisão e atualize as ocorrências abertas a partir da competência escolhida."
                 : isDeactivating
-                  ? "Confirme a desativação sem remover lançamentos já criados."
+                  ? "Arquive a recorrência. Cancele separadamente os lançamentos já criados que não devam permanecer no planejamento."
                   : "Confirme a reativação para gerar lançamentos nas próximas competências."
             }
           >
@@ -311,7 +311,7 @@ export function RecurrenceRuleEditor({
               {isEditing ? (
                 <Save className="size-3.5" aria-hidden="true" />
               ) : isDeactivating ? (
-                <PauseCircle className="size-3.5" aria-hidden="true" />
+                <Archive className="size-3.5" aria-hidden="true" />
               ) : (
                 <PlayCircle className="size-3.5" aria-hidden="true" />
               )}
