@@ -35,4 +35,4 @@
 | T031 | Remover receitas e contas recorrentes da lista ativa                           | T029        | Concluída; regras arquivadas ficam ocultas por padrão e podem ser reativadas |
 | T032 | Tratar cartões Alessandra e Augusto como despesas mensais de valor variável     | T030        | Concluída; seed aplicada e dezembro fica sem estimativa para os cartões |
 | T033 | Melhorar o fluxo de escolha da competência no cabeçalho                         | T022        | Concluída; seletor por ano/mês, atalho para mês atual e 10 E2E aprovados |
-| T034 | Exibir análises anuais, fluxo, saldo e aumento de contas recorrentes            | T010,T013   | Concluída; API funcional, 9 E2E, typecheck e lint passaram |
+| T034 | Exibir análises anuais, fluxo, saldo e aumento de contas recorrentes            | T010,T013   | Concluída; API funcional, 10 E2E, typecheck e lint passaram |
