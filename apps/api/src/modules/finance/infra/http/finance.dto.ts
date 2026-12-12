@@ -484,6 +484,18 @@ export class AnnualOverviewQueryDto {
   year!: number;
 }
 
+export class AnnualExpenseComparisonQueryDto {
+  @ApiProperty({ example: "2026-10", description: "Competência base da comparação." })
+  @IsString()
+  @Matches(/^\d{4}-(0[1-9]|1[0-2])$/)
+  fromCompetence!: string;
+
+  @ApiProperty({ example: "2026-12", description: "Competência comparada com o mês base." })
+  @IsString()
+  @Matches(/^\d{4}-(0[1-9]|1[0-2])$/)
+  toCompetence!: string;
+}
+
 export class MovementQueryDto {
   @ApiPropertyOptional({ example: "2026-12" })
   @IsOptional()

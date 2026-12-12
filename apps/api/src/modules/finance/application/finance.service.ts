@@ -107,6 +107,15 @@ export class FinanceService {
     return this.repository.getAnnualOverview(workspaceId, year);
   }
 
+  getAnnualExpenseIncreases(workspaceId: string, fromCompetence: string, toCompetence: string) {
+    this.assertCompetence(fromCompetence);
+    this.assertCompetence(toCompetence);
+    if (fromCompetence >= toCompetence) {
+      throw new BadRequestException("O mês base deve ser anterior ao mês comparado.");
+    }
+    return this.repository.getAnnualExpenseIncreases(workspaceId, fromCompetence, toCompetence);
+  }
+
   generateMonth(workspaceId: string, competence: string, actor: ActorIdentity, requestId: string) {
     this.assertCompetence(competence);
     return this.repository.generateMonth(workspaceId, competence, actor, requestId);

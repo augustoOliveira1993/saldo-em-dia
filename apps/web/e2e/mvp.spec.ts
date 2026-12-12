@@ -12,6 +12,27 @@ async function createExpense(page: Page, description: string) {
   return row;
 }
 
+async function postThroughBff(page: Page, path: string, body: Record<string, unknown>) {
+  return page.evaluate(
+    async ({ path, body }) => {
+      const response = await fetch(`/api/bff/${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      return { status: response.status, body: (await response.json()) as unknown };
+    },
+    { path, body },
+  );
+}
+
+async function getThroughBff(page: Page, path: string) {
+  return page.evaluate(async (requestPath) => {
+    const response = await fetch(`/api/bff/${requestPath}`);
+    return { status: response.status, body: (await response.json()) as unknown };
+  }, path);
+}
+
 test("demo dashboard presents the monthly balance and main sections", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Visão do mês" })).toBeVisible();
@@ -48,6 +69,95 @@ test("annual analysis shows cashflow, balances, monthly detail and recurring inc
     () => document.documentElement.scrollWidth <= window.innerWidth,
   );
   expect(fitsViewport).toBe(true);
+});
+
+test("annual analysis compares recurring expenses between selected months", async ({ page }) => {
+  await page.goto("/demo/dashboard");
+  const createdWorkspace = await postThroughBff(page, "v1/workspaces", {
+    name: `Comparação E2E ${Date.now()}`,
+    openingBalance: "0.00",
+    startDate: "2026-10-01",
+  });
+  expect(createdWorkspace.status).toBe(201);
+  if (
+    typeof createdWorkspace.body !== "object" ||
+    createdWorkspace.body === null ||
+    !("id" in createdWorkspace.body) ||
+    typeof createdWorkspace.body.id !== "string"
+  ) {
+    throw new Error("A API não retornou o identificador do espaço E2E.");
+  }
+  const workspaceId = createdWorkspace.body.id;
+
+  const createdRule = await postThroughBff(page, `v1/workspaces/${workspaceId}/expense-rules`, {
+    name: "Conta E2E com aumento",
+    category: "Serviços",
+    amount: "100.00",
+    dueDay: 15,
+    competence: "2026-10",
+  });
+  expect(createdRule.status).toBe(201);
+  const listedRules = await getThroughBff(page, `v1/workspaces/${workspaceId}/expense-rules`);
+  expect(listedRules.status).toBe(200);
+  if (
+    typeof listedRules.body !== "object" ||
+    listedRules.body === null ||
+    !("items" in listedRules.body) ||
+    !Array.isArray(listedRules.body.items)
+  ) {
+    throw new Error("A API não retornou a lista de contas recorrentes E2E.");
+  }
+  const ruleRecord = (listedRules.body.items as unknown[]).find(
+    (item: unknown): item is { id: string; name: string } =>
+      typeof item === "object" &&
+      item !== null &&
+      "id" in item &&
+      typeof item.id === "string" &&
+      "name" in item &&
+      item.name === "Conta E2E com aumento",
+  );
+  if (!ruleRecord) {
+    throw new Error("A API não retornou o identificador da conta recorrente E2E.");
+  }
+  const ruleId = ruleRecord.id;
+
+  const generated = await postThroughBff(
+    page,
+    `v1/workspaces/${workspaceId}/months/2026-12/generate`,
+    {},
+  );
+  expect(generated.status).toBe(201);
+  const revised = await page.evaluate(
+    async ({ path, body }) => {
+      const response = await fetch(`/api/bff/${path}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      return { status: response.status, body: (await response.json()) as unknown };
+    },
+    {
+      path: `v1/workspaces/${workspaceId}/expense-rules/${ruleId}`,
+      body: { version: 1, effectiveFrom: "2026-12", amount: "130.00" },
+    },
+  );
+  expect(revised.status).toBe(200);
+
+  await page.goto(`/${workspaceId}/analises?month=2026-12`);
+  await expect(page.getByRole("heading", { name: "Análises", exact: true })).toBeVisible();
+  await page.getByRole("combobox", { name: "Mês base" }).click();
+  await page.getByRole("option", { name: /outubro de 2026/i }).click();
+
+  const increasesTable = page.getByRole("table", {
+    name: "Aumentos mensais de contas recorrentes",
+  });
+  const increasedExpense = increasesTable.getByRole("row", {
+    name: /Conta E2E com aumento/,
+  });
+  await expect(increasedExpense).toContainText("outubro de 2026");
+  await expect(increasedExpense).toContainText("dezembro de 2026");
+  await expect(increasedExpense).toContainText("R$ 30,00");
+  await expect(increasedExpense).toContainText("30%");
 });
 
 test("a user can record a partial expense payment", async ({ page }) => {

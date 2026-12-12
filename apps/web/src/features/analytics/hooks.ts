@@ -15,3 +15,27 @@ export function useAnnualOverview(year: number) {
     staleTime: 60_000,
   });
 }
+
+export function useAnnualExpenseIncreases(
+  fromCompetence: string | null,
+  toCompetence: string | null,
+) {
+  const { workspaceId, monthReady } = useWorkspaceContext();
+  return useQuery({
+    queryKey: ["workspace", workspaceId, "annual-expense-increases", fromCompetence, toCompetence],
+    queryFn: () => {
+      if (!fromCompetence || !toCompetence) {
+        throw new Error("Selecione duas competências para comparar as contas.");
+      }
+      const query = new URLSearchParams({
+        fromCompetence,
+        toCompetence,
+      });
+      return apiRequest<AnnualOverview["expenseIncreases"]>(
+        "/v1/workspaces/" + workspaceId + "/annual-overview/expense-increases?" + query.toString(),
+      );
+    },
+    enabled: monthReady && Boolean(fromCompetence && toCompetence),
+    staleTime: 60_000,
+  });
+}

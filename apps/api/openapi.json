@@ -114,6 +114,93 @@
         ]
       }
     },
+    "/api/v1/workspaces/{workspaceId}/annual-overview": {
+      "get": {
+        "operationId": "FinanceController_annualOverview",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "year",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1900,
+              "maximum": 2100,
+              "example": 2026,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Visão anual com saldos, movimentos e aumentos de recorrências."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "financial workspace"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/annual-overview/expense-increases": {
+      "get": {
+        "operationId": "FinanceController_annualExpenseIncreases",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fromCompetence",
+            "required": true,
+            "in": "query",
+            "description": "Competência base da comparação.",
+            "schema": {
+              "example": "2026-10",
+              "type": "string"
+            }
+          },
+          {
+            "name": "toCompetence",
+            "required": true,
+            "in": "query",
+            "description": "Competência comparada com o mês base.",
+            "schema": {
+              "example": "2026-12",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Aumentos de contas recorrentes entre duas competências."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "financial workspace"
+        ]
+      }
+    },
     "/api/v1/workspaces/{workspaceId}/months/{month}/generate": {
       "post": {
         "operationId": "FinanceController_generateMonth",

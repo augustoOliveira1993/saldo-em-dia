@@ -166,11 +166,12 @@ describe("finance API with PostgreSQL", () => {
   test("returns annual cashflow details and consecutive recurring expense increases", async () => {
     const current = competenceNow();
     const previous = shiftCompetence(current, -1);
+    const comparisonBase = shiftCompetence(current, -2);
     const year = Number(current.slice(0, 4));
     const createdWorkspace = await request("POST", "/workspaces", {
       name: "Análise financeira anual",
       openingBalance: "1000.00",
-      startDate: `${previous}-01`,
+      startDate: `${comparisonBase}-01`,
     });
     expect(createdWorkspace.status).toBe(201);
     const workspaceId = String(createdWorkspace.body.id);
@@ -188,8 +189,16 @@ describe("finance API with PostgreSQL", () => {
       dueDay: 15,
       competence: previous,
     });
+    const selectedExpense = await request("POST", `/workspaces/${workspaceId}/expense-rules`, {
+      name: "Conta entre meses selecionados",
+      category: "Serviços",
+      amount: "100.00",
+      dueDay: 20,
+      competence: comparisonBase,
+    });
     expect(income.status).toBe(201);
     expect(expense.status).toBe(201);
+    expect(selectedExpense.status).toBe(201);
 
     const expenseRule = await prisma.expenseRule.findFirstOrThrow({
       where: { workspaceId, name: "Conta com aumento anual" },
@@ -208,6 +217,15 @@ describe("finance API with PostgreSQL", () => {
       { version: 1, effectiveFrom: current, amount: "250.00" },
     );
     expect(revised.status).toBe(200);
+    const selectedExpenseRule = await prisma.expenseRule.findFirstOrThrow({
+      where: { workspaceId, name: "Conta entre meses selecionados" },
+    });
+    const selectedExpenseRevision = await request(
+      "PATCH",
+      `/workspaces/${workspaceId}/expense-rules/${selectedExpenseRule.id}`,
+      { version: 1, effectiveFrom: current, amount: "130.00" },
+    );
+    expect(selectedExpenseRevision.status).toBe(200);
 
     const received = await request(
       "POST",
@@ -248,6 +266,24 @@ describe("finance API with PostgreSQL", () => {
         }),
       ]),
     );
+    const selectedComparison = await request(
+      "GET",
+      `/workspaces/${workspaceId}/annual-overview/expense-increases?fromCompetence=${comparisonBase}&toCompetence=${current}`,
+    );
+    expect(selectedComparison.status).toBe(200);
+    expect(selectedComparison.body).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          expenseRuleId: selectedExpenseRule.id,
+          previousCompetence: comparisonBase,
+          competence: current,
+          previousAmount: "100.00",
+          currentAmount: "130.00",
+          increaseAmount: "30.00",
+          increasePercent: 30,
+        }),
+      ]),
+    );
     const reportMonths = report.body.months as {
       summary: { competence: string; received: string; paid: string };
       movements: { occurrenceId: string }[];
@@ -265,6 +301,11 @@ describe("finance API with PostgreSQL", () => {
       `/workspaces/${workspaceId}/annual-overview?year=1800`,
     );
     expect(invalidYear.status).toBe(400);
+    const invalidComparison = await request(
+      "GET",
+      `/workspaces/${workspaceId}/annual-overview/expense-increases?fromCompetence=${current}&toCompetence=${comparisonBase}`,
+    );
+    expect(invalidComparison.status).toBe(400);
   });
 
   test("persists a partial settlement, makes retries idempotent, and records reversals", async () => {

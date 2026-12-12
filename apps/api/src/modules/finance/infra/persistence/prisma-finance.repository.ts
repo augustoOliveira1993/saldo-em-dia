@@ -20,7 +20,11 @@ import type {
   OccurrenceList,
   Session,
 } from "@saldo/contracts";
-import type { CashMovement, PrismaClient } from "../../../../generated/prisma/client.js";
+import type {
+  CashMovement,
+  MonthlyOccurrence,
+  PrismaClient,
+} from "../../../../generated/prisma/client.js";
 import {
   ExpenseFundingType,
   MonthCloseStatus,
@@ -61,6 +65,50 @@ import type {
 } from "../http/finance.dto.js";
 
 type FinanceClient = PrismaClient | Prisma.TransactionClient;
+type ComparableExpenseOccurrence = Pick<
+  MonthlyOccurrence,
+  "competence" | "expenseRuleId" | "expectedCents" | "cancelledAt" | "description" | "category"
+>;
+
+function compareExpenseOccurrences(
+  baseOccurrences: readonly ComparableExpenseOccurrence[],
+  comparedOccurrences: readonly ComparableExpenseOccurrence[],
+): AnnualOverview["expenseIncreases"] {
+  const baseByRule = new Map<string, ComparableExpenseOccurrence>();
+  for (const occurrence of baseOccurrences) {
+    if (!occurrence.expenseRuleId || occurrence.expectedCents === null || occurrence.cancelledAt) {
+      continue;
+    }
+    baseByRule.set(occurrence.expenseRuleId, occurrence);
+  }
+
+  const increases: AnnualOverview["expenseIncreases"] = [];
+  for (const occurrence of comparedOccurrences) {
+    if (!occurrence.expenseRuleId || occurrence.expectedCents === null || occurrence.cancelledAt) {
+      continue;
+    }
+    const base = baseByRule.get(occurrence.expenseRuleId);
+    if (!base || base.expectedCents === null || occurrence.expectedCents <= base.expectedCents) {
+      continue;
+    }
+    const increaseCents = occurrence.expectedCents - base.expectedCents;
+    increases.push({
+      expenseRuleId: occurrence.expenseRuleId,
+      previousCompetence: base.competence,
+      competence: occurrence.competence,
+      description: occurrence.description,
+      category: occurrence.category,
+      previousAmount: centsToMoney(base.expectedCents),
+      currentAmount: centsToMoney(occurrence.expectedCents),
+      increaseAmount: centsToMoney(increaseCents),
+      increasePercent: Number((increaseCents * 10_000n) / base.expectedCents) / 100,
+    });
+  }
+
+  return increases.sort((first, second) =>
+    first.description.localeCompare(second.description, "pt-BR"),
+  );
+}
 
 @Injectable()
 export class PrismaFinanceRepository implements FinanceRepository {
@@ -311,6 +359,33 @@ export class PrismaFinanceRepository implements FinanceRepository {
       months,
       expenseIncreases,
     };
+  }
+
+  async getAnnualExpenseIncreases(
+    workspaceId: string,
+    fromCompetence: string,
+    toCompetence: string,
+  ): Promise<AnnualOverview["expenseIncreases"]> {
+    const occurrences = await this.prisma.monthlyOccurrence.findMany({
+      where: {
+        workspaceId,
+        competence: { in: [fromCompetence, toCompetence] },
+        kind: OccurrenceKind.EXPENSE,
+      },
+      select: {
+        competence: true,
+        expenseRuleId: true,
+        expectedCents: true,
+        cancelledAt: true,
+        description: true,
+        category: true,
+      },
+    });
+
+    return compareExpenseOccurrences(
+      occurrences.filter((occurrence) => occurrence.competence === fromCompetence),
+      occurrences.filter((occurrence) => occurrence.competence === toCompetence),
+    );
   }
 
   async getConsolidatedSummary(

@@ -43,6 +43,7 @@ import {
   UpdateExpenseRuleDto,
   UpdateIncomeSourceDto,
   AnnualOverviewQueryDto,
+  AnnualExpenseComparisonQueryDto,
 } from "./finance.dto.js";
 
 @ApiTags("session and workspaces")
@@ -101,6 +102,19 @@ export class FinanceController {
     @Query() query: AnnualOverviewQueryDto,
   ) {
     return this.finance.getAnnualOverview(workspaceId, query.year);
+  }
+
+  @Get("annual-overview/expense-increases")
+  @ApiOkResponse({ description: "Aumentos de contas recorrentes entre duas competências." })
+  annualExpenseIncreases(
+    @Param("workspaceId") workspaceId: string,
+    @Query() query: AnnualExpenseComparisonQueryDto,
+  ) {
+    return this.finance.getAnnualExpenseIncreases(
+      workspaceId,
+      query.fromCompetence,
+      query.toCompetence,
+    );
   }
 
   @Post("months/:month/generate")

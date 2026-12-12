@@ -43,6 +43,11 @@ export interface FinanceRepository {
   ): Promise<{ id: string; name: string }>;
   getSummary(workspaceId: string, competence: string): Promise<MonthSummary>;
   getAnnualOverview(workspaceId: string, year: number): Promise<AnnualOverview>;
+  getAnnualExpenseIncreases(
+    workspaceId: string,
+    fromCompetence: string,
+    toCompetence: string,
+  ): Promise<AnnualOverview["expenseIncreases"]>;
   generateMonth(
     workspaceId: string,
     competence: string,
