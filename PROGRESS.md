@@ -176,3 +176,14 @@ Criar a primeira conta pela tela de login e concluir o onboarding; antes de prod
 - A causa observada foi o Docker Desktop desligado, deixando `127.0.0.1:8080` indisponível. Iniciei o Docker Desktop e executei `docker compose up -d keycloak`; o banco de identidade ficou saudável.
 - A rota de início agora registra etapa e classe/código de causa com campos filtrados, sem registrar tokens, cookies, credenciais ou mensagens arbitrárias.
 - Verificações focadas: descoberta OIDC respondeu, issuer correspondeu à configuração, `authorization_endpoint` estava presente, `pnpm --filter @saldo/auth-app typecheck` passou e `git diff --check` passou. Testes E2E e globais, build e lint não foram executados.
+
+## Documentação das variáveis de ambiente — 2026-12-12
+
+- Comentei cada variável de `.env.example`, incluindo requisitos por modo demo/OIDC, banco, URLs entre aplicações, sessão, Keycloak local, métricas e OpenTelemetry. Preservei os valores de exemplo e não alterei o `.env` local.
+- Verificação: `git diff --check` passou. Testes automatizados não foram executados por se tratar de uma alteração documental.
+
+## Recuperação do banco SQLite local — 2026-12-12
+
+- Os logs mostraram que `memberships` não existia. O `.env` local usa SQLite e a migration inicial estava pendente; a inspeção somente leitura confirmou que o arquivo do banco ainda não tinha tabelas nem dados.
+- `pnpm --filter @saldo/api prisma:migrate:deploy` aplicou `20261209145309_init_sqlite`; `pnpm db:seed` restaurou o cenário demonstrativo de dezembro de 2026 no workspace `demo`.
+- Verificações: `prisma migrate status` informou schema atualizado; consulta SQLite somente leitura confirmou a tabela `memberships` e uma associação para `demo`/`demo-user`. Testes automatizados não foram executados.
