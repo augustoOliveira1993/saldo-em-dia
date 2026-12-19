@@ -19,3 +19,6 @@ playwright-report/
 test-results/
 .DS_Store
 Thumbs.db
+
+# Carga com dados financeiros reais; fica só no computador de quem a usa.
+prisma/seed-personal-*.ts
