@@ -798,6 +798,79 @@ describe("finance API with PostgreSQL", () => {
     });
   });
 
+  test("lists a month by urgency with totals and earlier overdue entries", async () => {
+    const workspaceId = await createWorkspace("100.00", "Contas por urgência");
+    const currentMonth = competenceNow();
+    const previousMonth = shiftCompetence(currentMonth, -1);
+    const create = async (kind: "INCOME" | "EXPENSE", description: string, amount: string) => {
+      const created = await request("POST", `/workspaces/${workspaceId}/occurrences`, {
+        kind,
+        description,
+        amount,
+        expectedDate: `${previousMonth}-10`,
+        competence: previousMonth,
+      });
+      expect(created.status).toBe(201);
+      return created.body;
+    };
+    const settle = async (occurrenceId: unknown, amount: string, key: string) => {
+      const settled = await request(
+        "POST",
+        `/workspaces/${workspaceId}/occurrences/${String(occurrenceId)}/settlements`,
+        { amount, settledOn: today() },
+        { "idempotency-key": key },
+      );
+      expect(settled.status).toBe(201);
+    };
+    const partial = await create("EXPENSE", "Conta parcial", "60.00");
+    const paid = await create("EXPENSE", "Conta paga", "30.00");
+    const cancelled = await create("EXPENSE", "Conta cancelada", "10.00");
+    await create("INCOME", "Receita do mês", "5.00");
+    await settle(partial.id, "20.00", "functional-ledger-key-1");
+    await settle(paid.id, "30.00", "functional-ledger-key-2");
+    const cancellation = await request(
+      "POST",
+      `/workspaces/${workspaceId}/occurrences/${String(cancelled.id)}/cancellation`,
+      { version: cancelled.version },
+    );
+    expect(cancellation.status).toBe(201);
+
+    const previous = await request(
+      "GET",
+      `/workspaces/${workspaceId}/months/${previousMonth}/ledger?kind=EXPENSE`,
+    );
+    expect(previous.status).toBe(200);
+    expect(previous.body).toMatchObject({
+      today: today(),
+      monthStatus: "OPEN",
+      groups: [
+        { urgency: "OVERDUE", count: 1, total: "40.00" },
+        { urgency: "SETTLED", count: 1, total: "30.00" },
+        { urgency: "CANCELLED", count: 1, total: null },
+      ],
+      totals: { expected: "90.00", settled: "50.00", open: "40.00" },
+      earlierOverdue: { count: 0, total: "0.00" },
+    });
+    expect(previous.body.items).toHaveLength(3);
+
+    const current = await request(
+      "GET",
+      `/workspaces/${workspaceId}/months/${currentMonth}/ledger?kind=EXPENSE`,
+    );
+    expect(current.body).toMatchObject({
+      items: [],
+      groups: [],
+      totals: { expected: "0.00", settled: "0.00", open: "0.00" },
+      earlierOverdue: { count: 1, total: "40.00" },
+    });
+
+    const withoutKind = await request(
+      "GET",
+      `/workspaces/${workspaceId}/months/${currentMonth}/ledger`,
+    );
+    expect(withoutKind.status).toBe(400);
+  });
+
   test("requires confirmation to close with pending items and reopens with an audit reason", async () => {
     const workspaceId = await createWorkspace("500.00", "Fechamento de mês");
     const currentMonth = competenceNow();

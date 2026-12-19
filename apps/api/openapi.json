@@ -114,6 +114,54 @@
         ]
       }
     },
+    "/api/v1/workspaces/{workspaceId}/months/{month}/ledger": {
+      "get": {
+        "operationId": "FinanceController_ledger",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INCOME",
+                "EXPENSE"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contas ou receitas do mês, agrupadas por urgência e com os totais da competência."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "financial workspace"
+        ]
+      }
+    },
     "/api/v1/workspaces/{workspaceId}/months/{month}/forecast": {
       "get": {
         "operationId": "FinanceController_forecast",

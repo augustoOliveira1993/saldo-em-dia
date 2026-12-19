@@ -231,6 +231,36 @@ export const occurrenceListSchema = z.object({
   pageInfo: pageInfoSchema,
 });
 
+export const occurrenceUrgencySchema = z.enum([
+  "OVERDUE",
+  "INCOMPLETE",
+  "NEXT_DAYS",
+  "LATER",
+  "SETTLED",
+  "CANCELLED",
+]);
+
+export const monthLedgerSchema = z.object({
+  workspaceId: z.string(),
+  competence: competenceSchema,
+  kind: occurrenceKindSchema,
+  today: dateSchema,
+  monthStatus: z.enum(["OPEN", "CLOSED"]),
+  items: z.array(occurrenceSchema.extend({ urgency: occurrenceUrgencySchema })),
+  /** Só os grupos com lançamentos, na ordem em que pedem atenção. */
+  groups: z.array(
+    z.object({
+      urgency: occurrenceUrgencySchema,
+      count: z.number().int().positive(),
+      /** Nulo quando não há o que somar: sem valor definido ou cancelados. */
+      total: moneySchema.nullable(),
+    }),
+  ),
+  totals: z.object({ expected: moneySchema, settled: moneySchema, open: moneySchema }),
+  /** Atrasos de competências anteriores, que não aparecem em `items`. */
+  earlierOverdue: z.object({ count: z.number().int().nonnegative(), total: moneySchema }),
+});
+
 export const movementListSchema = z.object({
   items: z.array(movementSchema),
   pageInfo: pageInfoSchema,
@@ -265,5 +295,7 @@ export type HistoricalImportRow = z.infer<typeof historicalImportRowSchema>;
 export type HistoricalImportRequest = z.infer<typeof historicalImportRequestSchema>;
 export type HistoricalImportResult = z.infer<typeof historicalImportResultSchema>;
 export type OccurrenceList = z.infer<typeof occurrenceListSchema>;
+export type OccurrenceUrgency = z.infer<typeof occurrenceUrgencySchema>;
+export type MonthLedger = z.infer<typeof monthLedgerSchema>;
 export type MovementList = z.infer<typeof movementListSchema>;
 export type ApiProblem = z.infer<typeof apiProblemSchema>;

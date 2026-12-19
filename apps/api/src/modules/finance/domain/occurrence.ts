@@ -1,4 +1,5 @@
 import type { MonthlyOccurrence, CashMovement } from "../../../generated/prisma/client.js";
+import type { OccurrenceUrgency } from "@saldo/contracts";
 import { centsToMoney } from "./money.js";
 
 export type OccurrenceWithMovements = MonthlyOccurrence & {
@@ -32,6 +33,28 @@ export function occurrenceStatus(
   const settled = settledCentsFor(occurrence, throughDate);
   if (settled <= 0n) return "PLANNED";
   return settled >= occurrence.expectedCents ? "SETTLED" : "PARTIAL";
+}
+
+/** Atrasado é o que venceu antes de hoje e ainda tem valor em aberto. */
+export function isOverdue(occurrence: OccurrenceWithMovements, today: string): boolean {
+  if (occurrence.cancelledAt) return false;
+  const residual = residualCentsFor(occurrence);
+  return (
+    residual !== null && residual > 0n && occurrence.expectedDate.toISOString().slice(0, 10) < today
+  );
+}
+
+export function occurrenceUrgency(
+  occurrence: OccurrenceWithMovements,
+  today: string,
+): OccurrenceUrgency {
+  if (occurrence.cancelledAt) return "CANCELLED";
+  const residual = residualCentsFor(occurrence);
+  if (residual === null) return "INCOMPLETE";
+  if (residual === 0n) return "SETTLED";
+  if (isOverdue(occurrence, today)) return "OVERDUE";
+  const daysLeft = (occurrence.expectedDate.getTime() - Date.parse(today)) / 86_400_000;
+  return daysLeft <= 7 ? "NEXT_DAYS" : "LATER";
 }
 
 export function serializeOccurrence(occurrence: OccurrenceWithMovements) {

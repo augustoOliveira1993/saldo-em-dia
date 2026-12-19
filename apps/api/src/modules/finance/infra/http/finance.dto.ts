@@ -438,6 +438,12 @@ export class ReopenMonthDto {
   reason!: string;
 }
 
+export class MonthLedgerQueryDto {
+  @ApiProperty({ enum: ["INCOME", "EXPENSE"] })
+  @IsIn(["INCOME", "EXPENSE"])
+  kind!: "INCOME" | "EXPENSE";
+}
+
 export class OccurrenceQueryDto {
   @ApiProperty({ example: "2026-12" })
   @IsString()

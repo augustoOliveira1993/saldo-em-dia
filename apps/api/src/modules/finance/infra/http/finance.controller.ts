@@ -35,6 +35,7 @@ import {
   CreateSourceDto,
   CreateWorkspaceDto,
   MovementQueryDto,
+  MonthLedgerQueryDto,
   OccurrenceQueryDto,
   ReopenMonthDto,
   ReverseMovementDto,
@@ -93,6 +94,19 @@ export class FinanceController {
   @ApiOkResponse({ description: "Resumo mensal calculado a partir das movimentações válidas." })
   summary(@Param("workspaceId") workspaceId: string, @Param("month") month: string) {
     return this.finance.summary(workspaceId, month);
+  }
+
+  @Get("months/:month/ledger")
+  @ApiOkResponse({
+    description:
+      "Contas ou receitas do mês, agrupadas por urgência e com os totais da competência.",
+  })
+  ledger(
+    @Param("workspaceId") workspaceId: string,
+    @Param("month") month: string,
+    @Query() query: MonthLedgerQueryDto,
+  ) {
+    return this.finance.monthLedger(workspaceId, month, query.kind);
   }
 
   @Get("months/:month/forecast")

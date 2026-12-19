@@ -14,11 +14,13 @@ import type {
   HistoricalImportResult,
   MovementList,
   MonthForecast,
+  MonthLedger,
   MonthSummary,
   IncomeSource as IncomeSourceContract,
   ExpenseRule as ExpenseRuleContract,
   Occurrence,
   OccurrenceList,
+  OccurrenceUrgency,
   Session,
 } from "@saldo/contracts";
 import type {
@@ -48,8 +50,11 @@ import {
 } from "../../domain/money.js";
 import { lowestBalance, projectBalance } from "../../domain/forecast.js";
 import {
+  isOverdue,
+  occurrenceUrgency,
   residualCentsFor,
   serializeOccurrence,
+  settledCentsFor,
   type OccurrenceWithMovements,
 } from "../../domain/occurrence.js";
 import type { FinanceRepository } from "../../application/finance-repository.port.js";
@@ -198,7 +203,7 @@ export class PrismaFinanceRepository implements FinanceRepository {
       const residual = residualCentsFor(row);
       if (residual === 0n) continue;
       const item = serializeOccurrence(row);
-      const overdue = residual !== null && item.expectedDate < today;
+      const overdue = isOverdue(row, today);
       items.push({ ...item, overdue });
       if (residual === null) continue;
       const isIncome = row.kind === OccurrenceKind.INCOME;
@@ -236,6 +241,100 @@ export class PrismaFinanceRepository implements FinanceRepository {
       },
       balance: points.map(serializePoint),
       lowestBalance: lowest ? serializePoint(lowest) : null,
+    };
+  }
+
+  async getMonthLedger(
+    workspaceId: string,
+    competence: string,
+    kind: "INCOME" | "EXPENSE",
+  ): Promise<MonthLedger> {
+    const workspace = await this.prisma.financialWorkspace.findUnique({
+      where: { id: workspaceId },
+      select: { timezone: true },
+    });
+    if (!workspace) throw new NotFoundException("Espaço financeiro não encontrado.");
+
+    const today = dateInTimezone(new Date(), workspace.timezone);
+    const [rows, close] = await Promise.all([
+      this.prisma.monthlyOccurrence.findMany({
+        where: {
+          workspaceId,
+          kind,
+          OR: [
+            { competence },
+            {
+              competence: { lt: competence },
+              expectedDate: { lt: dateOnlyToUtc(today) },
+              cancelledAt: null,
+            },
+          ],
+        },
+        include: { movements: true, fundingSource: { select: { name: true } } },
+        orderBy: [{ expectedDate: "asc" }, { id: "asc" }],
+      }),
+      this.prisma.monthClose.findUnique({
+        where: { workspaceId_competence: { workspaceId, competence } },
+      }),
+    ]);
+
+    const items: MonthLedger["items"] = [];
+    const groups = new Map<OccurrenceUrgency, { count: number; cents: bigint }>();
+    let expectedCents = 0n;
+    let settledCents = 0n;
+    let openCents = 0n;
+    let earlierCount = 0;
+    let earlierCents = 0n;
+    for (const row of rows as OccurrenceWithMovements[]) {
+      const residual = residualCentsFor(row) ?? 0n;
+      if (row.competence !== competence) {
+        if (!isOverdue(row, today)) continue;
+        earlierCount += 1;
+        earlierCents += residual;
+        continue;
+      }
+      const urgency = occurrenceUrgency(row, today);
+      const settled = settledCentsFor(row);
+      items.push({ ...serializeOccurrence(row), urgency });
+      const group = groups.get(urgency) ?? { count: 0, cents: 0n };
+      group.count += 1;
+      group.cents += urgency === "SETTLED" ? settled : residual;
+      groups.set(urgency, group);
+      if (urgency === "CANCELLED") continue;
+      expectedCents += row.expectedCents ?? 0n;
+      settledCents += settled;
+      openCents += residual;
+    }
+
+    const order: OccurrenceUrgency[] = [
+      "OVERDUE",
+      "INCOMPLETE",
+      "NEXT_DAYS",
+      "LATER",
+      "SETTLED",
+      "CANCELLED",
+    ];
+    return {
+      workspaceId,
+      competence,
+      kind,
+      today,
+      monthStatus: close?.status === MonthCloseStatus.CLOSED ? "CLOSED" : "OPEN",
+      items,
+      groups: order.flatMap((urgency) => {
+        const group = groups.get(urgency);
+        if (!group) return [];
+        const hasTotal = urgency !== "INCOMPLETE" && urgency !== "CANCELLED";
+        return [
+          { urgency, count: group.count, total: hasTotal ? centsToMoney(group.cents) : null },
+        ];
+      }),
+      totals: {
+        expected: centsToMoney(expectedCents),
+        settled: centsToMoney(settledCents),
+        open: centsToMoney(openCents),
+      },
+      earlierOverdue: { count: earlierCount, total: centsToMoney(earlierCents) },
     };
   }
 
