@@ -45,7 +45,11 @@ export function useCreateOccurrence() {
         method: "POST",
         body: input,
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["workspace", workspaceId] }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["workspace", workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: ["consolidated-summary"] }),
+      ]),
   });
 }
 

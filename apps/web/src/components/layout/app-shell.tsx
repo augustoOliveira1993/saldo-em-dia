@@ -1,20 +1,6 @@
 "use client";
 
-import {
-  ArrowLeftRight,
-  ChartNoAxesCombined,
-  ChevronDown,
-  CircleUserRound,
-  CreditCard,
-  History,
-  Layers3,
-  LayoutDashboard,
-  LogOut,
-  Menu,
-  Repeat2,
-  Settings2,
-  WalletCards,
-} from "lucide-react";
+import { CircleUserRound, LogOut, Menu } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
@@ -24,6 +10,14 @@ import { apiRequest } from "@saldo/api-client";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { MonthCompetencePicker } from "@/components/layout/month-competence-picker";
+import { QuickEntry } from "@/components/layout/quick-entry";
+import {
+  isMobileShortcut,
+  mobileBarItemClass,
+  MobileShortcuts,
+  screenFromPath,
+  WorkspaceMenu,
+} from "@/components/layout/workspace-menu";
 import {
   Select,
   SelectContent,
@@ -32,20 +26,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useWorkspaceContext } from "@/providers/app-providers";
-import { competenceLabel } from "@/lib/utils";
-import { workspaceHref, workspacePath } from "@/lib/workspace-navigation";
-
-const navigation = [
-  { id: "dashboard", label: "Visão do mês", icon: LayoutDashboard },
-  { id: "consolidado", label: "Visão consolidada", icon: Layers3 },
-  { id: "receitas", label: "Receitas", icon: WalletCards },
-  { id: "contas", label: "Contas", icon: CreditCard },
-  { id: "analises", label: "Análises", icon: ChartNoAxesCombined },
-  { id: "recorrencias", label: "Recorrências", icon: Repeat2 },
-  { id: "historico", label: "Histórico", icon: History },
-  { id: "configuracoes", label: "Configurações", icon: Settings2 },
-  { id: "fluxos", label: "Fluxo de caixa", icon: ArrowLeftRight },
-];
+import { cn, competenceLabel } from "@/lib/utils";
+import { workspaceHref } from "@/lib/workspace-navigation";
 
 export function AppShell({
   workspaceId,
@@ -63,10 +45,11 @@ export function AppShell({
     queryKey: ["session"],
     queryFn: () => apiRequest<Session>("/v1/session"),
   });
-  const currentScreen =
-    navigation.find((item) => pathname.startsWith(workspacePath(workspaceId, item.id)))?.id ??
-    "dashboard";
+  const currentScreen = screenFromPath(workspaceId, pathname);
   const workspaces = session.data?.workspaces ?? [];
+  const activeWorkspace = workspaces.find((workspace) => workspace.id === workspaceId);
+  const canCreate = activeWorkspace !== undefined && activeWorkspace.role !== "VIEWER";
+  const menuProps = { workspaceId, month, currentScreen };
 
   async function logout() {
     queryClient.clear();
@@ -96,29 +79,6 @@ export function AppShell({
     } catch {
       window.location.assign(loginUrl.toString());
     }
-  }
-
-  function navigationLinks(mobile = false) {
-    return navigation.map((item) => {
-      const active = currentScreen === item.id;
-      const Icon = item.icon;
-      return (
-        <Link
-          key={item.id}
-          href={workspaceHref(workspaceId, item.id, month)}
-          onClick={() => setMenuOpen(false)}
-          aria-current={active ? "page" : undefined}
-          className={
-            mobile
-              ? "flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium text-foreground hover:bg-muted aria-[current=page]:bg-accent aria-[current=page]:text-primary"
-              : "flex min-h-10 items-center gap-3 rounded-md px-3 text-sm font-medium text-[#d0e0da] transition-colors hover:bg-white/10 hover:text-white aria-[current=page]:bg-white/10 aria-[current=page]:text-white"
-          }
-        >
-          <Icon className="size-[17px] shrink-0" aria-hidden="true" />
-          <span>{item.label}</span>
-        </Link>
-      );
-    });
   }
 
   function switchWorkspace(nextWorkspaceId: string) {
@@ -158,11 +118,14 @@ export function AppShell({
           />
         </div>
 
-        <nav aria-label="Navegação principal" className="flex flex-col gap-1">
-          {navigationLinks()}
+        <nav
+          aria-label="Navegação principal"
+          className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-4"
+        >
+          <WorkspaceMenu {...menuProps} tone="sidebar" />
         </nav>
 
-        <div className="mt-auto border-t border-white/10 pt-4">
+        <div className="border-t border-white/10 pt-4">
           <p className="px-2 text-[11px] leading-5 text-[#b3cbc3]">
             Registros manuais. Nenhum pagamento bancário é realizado.
           </p>
@@ -177,18 +140,9 @@ export function AppShell({
         </div>
       </aside>
 
-      <div className="min-w-0">
+      <div className="flex min-h-screen min-w-0 flex-col">
         <header className="sticky top-0 z-30 border-b bg-card/95 backdrop-blur">
           <div className="mx-auto flex min-h-[68px] max-w-[1440px] items-center gap-3 px-4 sm:px-6 lg:px-8">
-            <Button
-              variant="outline"
-              size="icon"
-              className="lg:hidden"
-              aria-label="Abrir navegação"
-              onClick={() => setMenuOpen(true)}
-            >
-              <Menu className="size-4" aria-hidden="true" />
-            </Button>
             <Link
               href={workspaceHref(workspaceId, "dashboard", month)}
               className="hidden font-semibold tracking-tight sm:block lg:hidden"
@@ -200,7 +154,7 @@ export function AppShell({
               workspaces={workspaces}
               loading={session.isPending}
               onChange={switchWorkspace}
-              className="min-w-[108px] max-w-[132px] lg:hidden sm:min-w-[170px] sm:max-w-none"
+              className="min-w-0 max-w-[200px] flex-1 sm:min-w-[170px] sm:max-w-none sm:flex-none lg:hidden"
             />
             <div className="hidden items-center gap-2 text-xs text-muted-foreground lg:flex">
               <span>Planejamento mensal</span>
@@ -212,37 +166,9 @@ export function AppShell({
               </div>
             </div>
           </div>
-          <nav
-            aria-label="Navegação móvel"
-            className="flex gap-1 overflow-x-auto px-3 pb-2 lg:hidden"
-          >
-            {navigation.slice(0, 4).map((item) => {
-              const Icon = item.icon;
-              const active = currentScreen === item.id;
-              return (
-                <Link
-                  key={item.id}
-                  href={workspaceHref(workspaceId, item.id, month)}
-                  aria-current={active ? "page" : undefined}
-                  className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted aria-[current=page]:bg-accent aria-[current=page]:text-primary"
-                >
-                  <Icon className="size-3.5" aria-hidden="true" />
-                  {item.label}
-                </Link>
-              );
-            })}
-            <button
-              type="button"
-              onClick={() => setMenuOpen(true)}
-              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted"
-            >
-              <ChevronDown className="size-3.5" aria-hidden="true" />
-              Mais
-            </button>
-          </nav>
         </header>
 
-        <main className="mx-auto min-h-[calc(100vh-68px)] max-w-[1440px] px-4 pb-12 pt-6 sm:px-6 sm:pt-8 lg:px-8">
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pb-12 pt-6 sm:px-6 sm:pt-8 lg:px-8">
           {monthError ? (
             <div
               role="alert"
@@ -267,24 +193,45 @@ export function AppShell({
           ) : null}
           {monthReady ? children : <PageLoading month={month} />}
         </main>
-      </div>
 
-      <Dialog
-        open={menuOpen}
-        onOpenChange={setMenuOpen}
-        title="Navegação"
-        description="Escolha uma área do seu espaço financeiro."
-        footer={
-          <Button variant="ghost" onClick={() => void logout()}>
-            <LogOut className="size-4" aria-hidden="true" />
-            Sair da sessão
-          </Button>
-        }
-      >
-        <nav aria-label="Navegação completa" className="grid gap-1">
-          {navigationLinks(true)}
+        <nav
+          aria-label="Navegação móvel"
+          className="sticky bottom-0 z-30 flex items-center border-t bg-card px-2 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1 lg:hidden"
+        >
+          <MobileShortcuts {...menuProps} position="start" />
+          {canCreate ? <QuickEntry workspaceName={activeWorkspace.name} /> : null}
+          <MobileShortcuts {...menuProps} position="end" />
+          <Dialog
+            open={menuOpen}
+            onOpenChange={setMenuOpen}
+            title="Navegação"
+            description="Escolha uma área do seu espaço financeiro."
+            className="inset-y-0 left-auto right-0 h-dvh max-h-none w-[min(340px,88%)] translate-x-0 translate-y-0 content-start rounded-none border-y-0 border-r-0"
+            trigger={
+              <button
+                type="button"
+                className={cn(
+                  mobileBarItemClass,
+                  !isMobileShortcut(currentScreen) && "text-primary",
+                )}
+              >
+                <Menu className="size-5" aria-hidden="true" />
+                <span className="text-xs font-semibold">Mais</span>
+              </button>
+            }
+            footer={
+              <Button variant="ghost" size="lg" onClick={() => void logout()}>
+                <LogOut className="size-4" aria-hidden="true" />
+                Sair da sessão
+              </Button>
+            }
+          >
+            <nav aria-label="Navegação completa">
+              <WorkspaceMenu {...menuProps} tone="panel" onNavigate={() => setMenuOpen(false)} />
+            </nav>
+          </Dialog>
         </nav>
-      </Dialog>
+      </div>
     </div>
   );
 }
@@ -334,12 +281,11 @@ function WorkspaceSwitcher({
         className={className}
       >
         <CircleUserRound className="size-4 shrink-0" aria-hidden="true" />
-        <SelectValue
-          className="min-w-0 flex-1 truncate text-left"
-          placeholder={loading ? "Carregando…" : "Meu espaço"}
-        >
-          {activeWorkspace?.name ?? (loading ? "Carregando…" : "Meu espaço")}
-        </SelectValue>
+        <span className="min-w-0 flex-1 truncate text-left">
+          <SelectValue placeholder={loading ? "Carregando…" : "Meu espaço"}>
+            {activeWorkspace?.name ?? (loading ? "Carregando…" : "Meu espaço")}
+          </SelectValue>
+        </span>
       </SelectTrigger>
       <SelectContent>
         {workspaces.map((workspace) => (

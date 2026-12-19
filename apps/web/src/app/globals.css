@@ -58,6 +58,8 @@
 html {
   min-width: 320px;
   background: var(--background);
+  /* Evita que o foco do teclado fique atrás do cabeçalho e da barra inferior fixos. */
+  scroll-padding-block: 5rem;
 }
 
 body {
