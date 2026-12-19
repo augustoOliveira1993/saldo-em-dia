@@ -7,9 +7,13 @@ async function createExpense(page: Page, description: string) {
   await dialog.getByLabel("Categoria (opcional)").fill("Teste E2E");
   await dialog.getByLabel("Valor esperado").fill("321,55");
   await dialog.getByRole("button", { name: "Salvar lançamento" }).click();
-  const row = page.getByRole("row", { name: new RegExp(description) });
+  const row = entry(page, description);
   await expect(row).toBeVisible();
   return row;
+}
+
+function entry(page: Page, description: string) {
+  return page.getByRole("listitem").filter({ hasText: description });
 }
 
 async function postThroughBff(page: Page, path: string, body: Record<string, unknown>) {
@@ -163,27 +167,37 @@ test("annual analysis compares recurring expenses between selected months", asyn
 test("a user can record a partial expense payment", async ({ page }) => {
   await page.goto("/demo/contas");
   await expect(page.getByRole("heading", { name: "Contas", exact: true })).toBeVisible();
-  const energyRow = page.getByRole("row", { name: /Energia elétrica/ });
-  await expect(energyRow).toBeVisible();
-  const paymentButton = energyRow.getByRole("button", { name: "Registrar pagamento" });
-  await paymentButton.hover();
-  await expect(page.getByRole("tooltip")).toContainText("Registre um recebimento ou pagamento");
+  const energyRow = entry(page, "Energia elétrica");
+  const paymentButton = energyRow.getByRole("button", { name: "Pagar Energia elétrica" });
   await paymentButton.click();
   await page.getByLabel("Valor recebido ou pago").fill("50,00");
   await page.getByRole("button", { name: "Confirmar movimentação" }).click();
   await expect(energyRow.getByText("Parcial")).toBeVisible();
-  const historyLink = energyRow.getByRole("link", { name: /Estornar no Histórico para alterar/ });
-  await expect(historyLink).toBeVisible();
-  await expect(energyRow.getByRole("button", { name: "Editar lançamento" })).toHaveCount(0);
-  await expect(energyRow.getByRole("button", { name: "Cancelar lançamento" })).toHaveCount(0);
 
-  await energyRow.getByRole("button", { name: "Registrar pagamento" }).click();
+  await energyRow.getByRole("button").first().click();
+  const detail = page.getByRole("dialog", { name: "Energia elétrica" });
+  await expect(detail.getByText(/estorne antes as movimentações/)).toBeVisible();
+  await expect(detail.getByRole("button", { name: "Editar lançamento" })).toHaveCount(0);
+  await expect(detail.getByRole("button", { name: "Cancelar lançamento" })).toHaveCount(0);
+
+  await detail.getByRole("button", { name: "Registrar pagamento" }).click();
   await page.getByLabel("Valor recebido ou pago").fill("150,00");
   await page.getByRole("button", { name: "Confirmar movimentação" }).click();
-  await expect(energyRow.getByText("Concluído")).toBeVisible();
-  await expect(historyLink).toBeVisible();
-  await expect(energyRow.getByRole("button", { name: "Editar lançamento" })).toHaveCount(0);
-  await expect(energyRow.getByRole("button", { name: "Cancelar lançamento" })).toHaveCount(0);
+  await expect(detail.getByText("Paga", { exact: true })).toBeVisible();
+  await expect(detail.getByRole("button", { name: "Registrar pagamento" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("list", { name: "Pagas" }).getByText("Energia elétrica"),
+  ).toBeVisible();
+
+  // O estorno também parte do detalhe e devolve o valor ao saldo em aberto.
+  await energyRow.getByRole("button").first().click();
+  await detail.getByRole("button", { name: /^Estornar −R\$ 50,00/ }).click();
+  await page.getByLabel("Motivo do estorno").fill("Correção E2E");
+  await page.getByRole("button", { name: "Confirmar estorno" }).click();
+  await expect(detail.getByText(/Estorno · Correção E2E/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(paymentButton).toBeVisible();
 });
 
 test("the mobile workspace shell fits a narrow viewport", async ({ page }) => {
@@ -205,10 +219,8 @@ test("a planned expense can be edited and cancelled without removing its history
   const description = "E2E editar " + Date.now();
   const row = await createExpense(page, description);
 
-  const editButton = row.getByRole("button", { name: "Editar lançamento" });
-  await editButton.hover();
-  await expect(page.getByRole("tooltip")).toContainText("Altere os dados previstos");
-  await editButton.click();
+  await row.getByRole("button").first().click();
+  await page.getByRole("button", { name: "Editar lançamento" }).click();
   const editDialog = page.getByRole("dialog", { name: "Editar lançamento" });
   const box = await editDialog.boundingBox();
   expect(box).not.toBeNull();
@@ -221,21 +233,20 @@ test("a planned expense can be edited and cancelled without removing its history
   const updatedDescription = description + " atualizado";
   await editDialog.getByLabel("Descrição").fill(updatedDescription);
   await editDialog.getByRole("button", { name: "Salvar alteração" }).click();
-  await expect(page.getByRole("row", { name: new RegExp(updatedDescription) })).toBeVisible();
-
-  const updatedRow = page.getByRole("row", { name: new RegExp(updatedDescription) });
-  const cancelButton = updatedRow.getByRole("button", { name: "Cancelar lançamento" });
-  await cancelButton.hover();
-  await expect(page.getByRole("tooltip")).toContainText("mantenha o histórico");
-  await cancelButton.click();
+  const detail = page.getByRole("dialog", { name: updatedDescription });
+  await detail.getByRole("button", { name: "Cancelar lançamento" }).click();
   const cancelDialog = page.getByRole("dialog", { name: "Cancelar lançamento?" });
   await expect(cancelDialog.getByText(/histórico será mantido/i)).toBeVisible();
   const confirmCancellation = cancelDialog.getByRole("button", { name: "Confirmar cancelamento" });
   await confirmCancellation.hover();
   await expect(page.getByRole("tooltip")).toContainText(/cancele apenas o planejamento/i);
   await confirmCancellation.click();
-  await expect(updatedRow.getByText("Cancelado")).toBeVisible();
-  await expect(updatedRow.getByText("Histórico preservado")).toBeVisible();
+  await expect(detail.getByText("Cancelada", { exact: true })).toBeVisible();
+  await expect(detail.getByText(/histórico foi preservado/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("list", { name: "Canceladas" }).getByText(updatedDescription),
+  ).toBeVisible();
 });
 
 test("edit errors for conflict and forbidden status keep the form values", async ({ page }) => {
@@ -262,7 +273,8 @@ test("edit errors for conflict and forbidden status keep the form values", async
     });
   });
 
-  await row.getByRole("button", { name: "Editar lançamento" }).click();
+  await row.getByRole("button").first().click();
+  await page.getByRole("button", { name: "Editar lançamento" }).click();
   const dialog = page.getByRole("dialog", { name: "Editar lançamento" });
   const changedValue = description + " preservado";
   await dialog.getByLabel("Descrição").fill(changedValue);
@@ -366,9 +378,14 @@ test("viewers see financial records as read-only", async ({ page }) => {
     });
   });
   await page.goto("/demo/contas");
-  const firstRecord = page.getByRole("row").nth(1);
-  await expect(firstRecord).toBeVisible();
-  await expect(firstRecord.getByText("Somente leitura")).toBeVisible();
-  await expect(firstRecord.getByRole("button", { name: "Editar lançamento" })).toHaveCount(0);
-  await expect(firstRecord.getByRole("button", { name: "Cancelar lançamento" })).toHaveCount(0);
+  await expect(page.getByText("Somente leitura")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(Pagar|Definir valor|Nova conta)/ })).toHaveCount(
+    0,
+  );
+  await entry(page, "Aluguel").getByRole("button").click();
+  const detail = page.getByRole("dialog", { name: "Aluguel" });
+  await expect(detail.getByText("Valor previsto")).toBeVisible();
+  await expect(
+    detail.getByRole("button", { name: /Registrar|Editar|Cancelar|Estornar/ }),
+  ).toHaveCount(0);
 });

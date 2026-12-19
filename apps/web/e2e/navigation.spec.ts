@@ -93,7 +93,7 @@ test("a new entry can be created from the bottom bar", async ({ page }) => {
   await form.getByRole("button", { name: "Salvar lançamento" }).click();
   await expect(form).toBeHidden();
   await page.getByRole("link", { name: "Contas", exact: true }).click();
-  await expect(page.getByRole("row", { name: new RegExp(description) })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: description })).toBeVisible();
 });
 
 test("viewers do not get the new entry button", async ({ page }) => {

@@ -5,25 +5,33 @@ import { apiRequest } from "@saldo/api-client";
 import type {
   HistoricalImportRequest,
   HistoricalImportResult,
+  MonthLedger,
+  MovementList,
   Occurrence,
   OccurrenceKind,
-  OccurrenceList,
 } from "@saldo/contracts";
 import { useWorkspaceContext } from "@/providers/app-providers";
 
-export function useOccurrences(kind?: OccurrenceKind, search = "") {
+export function useMonthLedger(kind: OccurrenceKind) {
   const { workspaceId, month, monthReady } = useWorkspaceContext();
-  const params = new URLSearchParams({ month });
-  params.set("status", "all");
-  if (kind) params.set("kind", kind);
-  if (search.trim()) params.set("search", search.trim());
   return useQuery({
-    queryKey: ["workspace", workspaceId, "occurrences", month, kind ?? "all", search.trim()],
+    queryKey: ["workspace", workspaceId, "ledger", month, kind],
     queryFn: () =>
-      apiRequest<OccurrenceList>(
-        "/v1/workspaces/" + workspaceId + "/occurrences?" + params.toString(),
+      apiRequest<MonthLedger>(
+        "/v1/workspaces/" + workspaceId + "/months/" + month + "/ledger?kind=" + kind,
       ),
     enabled: monthReady,
+  });
+}
+
+export function useOccurrenceMovements(occurrenceId: string) {
+  const { workspaceId } = useWorkspaceContext();
+  return useQuery({
+    queryKey: ["workspace", workspaceId, "occurrence-movements", occurrenceId],
+    queryFn: () =>
+      apiRequest<MovementList>(
+        "/v1/workspaces/" + workspaceId + "/occurrences/" + occurrenceId + "/movements",
+      ),
   });
 }
 

@@ -85,7 +85,9 @@ test("a month with open entries is closed, survives a reload and is reopened", a
   await expect(closedHeading).toBeVisible();
   await expect(page.getByText(/Não foi possível preparar os lançamentos/)).toHaveCount(0);
   await page.goto(`/${workspaceId}/contas?month=${currentMonth}`);
-  await expect(page.getByRole("row", { name: /Conta pendente E2E/ })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Conta pendente E2E" })).toBeVisible();
+  await expect(page.getByText("Mês fechado.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(Pagar|Nova conta)/ })).toHaveCount(0);
 
   await page.goto(`/${workspaceId}/fechamento?month=${currentMonth}`);
   await page.getByRole("button", { name: "Reabrir o mês" }).click();
@@ -145,7 +147,7 @@ test("viewers can read a month even though they cannot prepare it", async ({ pag
     }),
   );
   await page.goto("/demo/contas");
-  await expect(page.getByRole("row", { name: /Aluguel/ })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Aluguel" })).toBeVisible();
 });
 
 test("the closing screen fits narrow viewports", async ({ page }) => {

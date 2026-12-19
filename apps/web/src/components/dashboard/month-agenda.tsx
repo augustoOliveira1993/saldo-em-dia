@@ -9,17 +9,12 @@ import { EmptyState } from "@/components/layout/empty-state";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { expenseFundingLabel } from "@/lib/finance/expense-funding";
-import { cn, formatDate, formatMoney } from "@/lib/utils";
+import { cn, formatDate, formatMoney, relativeDay } from "@/lib/utils";
 import { workspaceHref } from "@/lib/workspace-navigation";
 
 type AgendaItem = MonthForecast["items"][number];
 
 const VISIBLE_ITEMS = 6;
-const relativeDay = new Intl.RelativeTimeFormat("pt-BR", { numeric: "auto" });
-
-function daysBetween(from: string, to: string): number {
-  return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
-}
 
 export function MonthAgenda({
   forecast,
@@ -129,7 +124,7 @@ function AgendaRow({
             item.overdue ? "font-medium text-destructive" : "text-muted-foreground",
           )}
         >
-          {relativeDay.format(daysBetween(today, item.expectedDate), "day")}
+          {relativeDay(today, item.expectedDate)}
         </span>
       </span>
       <span className="min-w-0 flex-1">

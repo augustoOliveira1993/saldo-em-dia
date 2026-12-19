@@ -55,6 +55,14 @@ export function formatDate(value: string): string {
   return day + "/" + month + "/" + year;
 }
 
+const relativeDayFormat = new Intl.RelativeTimeFormat("pt-BR", { numeric: "auto" });
+
+/** "há 4 dias", "hoje", "amanhã", "em 3 dias". */
+export function relativeDay(today: string, date: string): string {
+  const days = Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000);
+  return relativeDayFormat.format(days, "day");
+}
+
 export function randomIdempotencyKey(): string {
   return crypto.randomUUID();
 }
