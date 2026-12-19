@@ -42,3 +42,4 @@
 | T038 | Refazer a Visão do mês com atrasos e menor saldo calculados na API              | T010,T036   | Concluída; 8 unitários, 11 funcionais, 26 E2E e OpenAPI atualizados |
 | T039 | Agrupar Contas e Receitas por urgência, com uma ação por linha e detalhe         | T017,T038   | Concluída; 9 unitários, 12 funcionais, 29 E2E e OpenAPI atualizados |
 | T040 | Somar as contas por origem do dinheiro na Visão do mês e em Receitas            | T038,T039   | Concluída; 9 unitários, 13 funcionais, 30 E2E e OpenAPI atualizados |
+| T041 | Levar o novo layout às demais telas, ao primeiro acesso e à entrada              | T036–T040   | Concluída; 9 unitários, 17 funcionais, 37 E2E e OpenAPI atualizados |

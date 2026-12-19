@@ -303,3 +303,14 @@ Criar a primeira conta pela tela de login e concluir o onboarding; antes de prod
 - Adicionei `GET /v1/workspaces/:workspaceId/months/:month/funding` (ADR 0013) e atualizei `apps/api/openapi.json`.
 - As verificações rodaram em uma cópia isolada, com PostgreSQL e SQLite temporários.
 - Verificações: typecheck e lint de API e web; lint dos E2E; `pnpm check:boundaries`; `pnpm --filter @saldo/api test:unit` (9 testes); `pnpm --filter @saldo/api test:functional` (13 testes, 1 novo); `contract:generate` e `contract:check`; Playwright (30 testes, 1 novo, com 320 e 390 px); build da API e da web; `git diff --check`.
+
+## Demais telas no novo layout — 2026-12-19
+
+- Refiz Recorrências, Fluxo de caixa, Histórico, importação de planilha, Análises, Visão consolidada, Configurações, primeiro acesso e as duas telas de entrada (demonstração na web e app de autenticação). Com isso, todas as telas da proposta estão no app.
+- Adicionei `GET .../months/:month/cash-flow` e `GET .../recurrence-totals` (ADR 0014) e atualizei `apps/api/openapi.json`. O Histórico deixa de parar em 50 movimentações e o saldo diário passa a vir da API.
+- Corrigi a remoção de recorrências com alteração agendada, que não tinha efeito a partir do mês agendado. Encontrada pelo E2E e coberta por testes funcionais para contas e receitas.
+- O primeiro acesso cria espaço, receitas e contas em quatro etapas. Se algo falhar no meio, a nova tentativa continua de onde parou. As contas entram com a categoria “Geral” e saem do saldo compartilhado.
+- Leitores não veem mais “Estornar” e “Importar planilha”. Os campos de valor aceitam separador de milhar.
+- A revisão do primeiro acesso não mostra um saldo previsto, pois a API só o calcula depois que o espaço existe.
+- As verificações rodaram em uma cópia isolada, com PostgreSQL e SQLite temporários. O login OIDC real não foi testado; no app de autenticação, conferi a tela e os links no build de produção.
+- Verificações: typecheck e lint de API, web e autenticação; lint dos E2E; `pnpm check:boundaries`; `pnpm --filter @saldo/api test:unit` (9 testes); `pnpm --filter @saldo/api test:functional` (17 testes, 4 novos); `contract:generate` e `contract:check`; Playwright (37 testes, 7 novos, com 320 e 390 px); depois de tornar `/onboarding` dinâmica, repeti os 4 testes de `workspace.spec.ts`; build da API, da web e da autenticação; `git diff --check`.
