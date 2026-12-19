@@ -296,3 +296,10 @@ Criar a primeira conta pela tela de login e concluir o onboarding; antes de prod
 - O resumo por pessoa em Receitas ficou fora, pois a API não expõe o total de contas por origem.
 - As verificações rodaram em uma cópia isolada, com PostgreSQL e SQLite temporários.
 - Verificações: typecheck e lint de API e web; lint dos E2E; `pnpm check:boundaries`; `pnpm --filter @saldo/api test:unit` (9 testes, 1 novo); `pnpm --filter @saldo/api test:functional` (12 testes, 1 novo); `contract:generate` e `contract:check`; Playwright (29 testes, 3 novos, com 320 e 390 px); build da web; `git diff --check`.
+
+## Contas por origem do dinheiro — 2026-12-19
+
+- A Visão do mês ganhou “De onde sai cada conta”, e Receitas mostra, por fonte de renda, o previsto, as contas ligadas e a sobra. Os dois avisam quando as contas passam da receita.
+- Adicionei `GET /v1/workspaces/:workspaceId/months/:month/funding` (ADR 0013) e atualizei `apps/api/openapi.json`.
+- As verificações rodaram em uma cópia isolada, com PostgreSQL e SQLite temporários.
+- Verificações: typecheck e lint de API e web; lint dos E2E; `pnpm check:boundaries`; `pnpm --filter @saldo/api test:unit` (9 testes); `pnpm --filter @saldo/api test:functional` (13 testes, 1 novo); `contract:generate` e `contract:check`; Playwright (30 testes, 1 novo, com 320 e 390 px); build da API e da web; `git diff --check`.
