@@ -3,6 +3,7 @@ import type {
   ConsolidatedSummary,
   HistoricalImportRequest,
   HistoricalImportResult,
+  MonthCashFlow,
   MonthForecast,
   MonthFunding,
   MonthLedger,
@@ -13,6 +14,7 @@ import type {
   Occurrence,
   OccurrenceList,
   Session,
+  RecurrenceTotals,
 } from "@saldo/contracts";
 import type { ActorIdentity } from "../../../platform/auth/actor.js";
 import type {
@@ -46,6 +48,8 @@ export interface FinanceRepository {
   ): Promise<{ id: string; name: string }>;
   getSummary(workspaceId: string, competence: string): Promise<MonthSummary>;
   getMonthForecast(workspaceId: string, competence: string): Promise<MonthForecast>;
+  getMonthCashFlow(workspaceId: string, competence: string): Promise<MonthCashFlow>;
+  getRecurrenceTotals(workspaceId: string): Promise<RecurrenceTotals>;
   getMonthFunding(workspaceId: string, competence: string): Promise<MonthFunding>;
   getMonthLedger(
     workspaceId: string,

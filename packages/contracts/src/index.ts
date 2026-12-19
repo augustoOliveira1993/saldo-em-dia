@@ -293,6 +293,27 @@ export const movementListSchema = z.object({
   pageInfo: pageInfoSchema,
 });
 
+export const monthCashFlowSchema = z.object({
+  workspaceId: z.string(),
+  competence: competenceSchema,
+  openingBalance: moneySchema,
+  /** Recebimentos e pagamentos do mês, já descontados os estornos. */
+  received: moneySchema,
+  paid: moneySchema,
+  closingBalance: moneySchema,
+  /** Só os dias com movimentação, do mais antigo ao mais recente. */
+  days: z.array(
+    z.object({ date: dateSchema, balance: moneySchema, movements: z.array(movementSchema) }),
+  ),
+});
+
+/** Soma mensal das recorrências ativas. */
+export const recurrenceTotalsSchema = z.object({
+  income: moneySchema,
+  expenses: moneySchema,
+  remaining: moneySchema,
+});
+
 export const apiProblemSchema = z.object({
   type: z.string(),
   title: z.string(),
@@ -325,5 +346,7 @@ export type OccurrenceList = z.infer<typeof occurrenceListSchema>;
 export type OccurrenceUrgency = z.infer<typeof occurrenceUrgencySchema>;
 export type MonthLedger = z.infer<typeof monthLedgerSchema>;
 export type MonthFunding = z.infer<typeof monthFundingSchema>;
+export type MonthCashFlow = z.infer<typeof monthCashFlowSchema>;
+export type RecurrenceTotals = z.infer<typeof recurrenceTotalsSchema>;
 export type MovementList = z.infer<typeof movementListSchema>;
 export type ApiProblem = z.infer<typeof apiProblemSchema>;

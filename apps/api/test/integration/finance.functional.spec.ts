@@ -939,6 +939,161 @@ describe("finance API with PostgreSQL", () => {
     ]);
   });
 
+  test("returns the whole cash flow of a month with the balance of each day", async () => {
+    const month = shiftCompetence(competenceNow(), -1);
+    const workspace = await request("POST", "/workspaces", {
+      name: "Fluxo de caixa",
+      openingBalance: "100.00",
+      startDate: `${month}-01`,
+    });
+    const workspaceId = String(workspace.body.id);
+    const createOccurrence = async (kind: string, amount: string) => {
+      const created = await request("POST", `/workspaces/${workspaceId}/occurrences`, {
+        kind,
+        description: `Fluxo ${kind}`,
+        amount,
+        expectedDate: `${month}-10`,
+        competence: month,
+      });
+      expect(created.status).toBe(201);
+      return String(created.body.id);
+    };
+    const settle = async (occurrenceId: string, amount: string, settledOn: string, key: string) => {
+      const settled = await request(
+        "POST",
+        `/workspaces/${workspaceId}/occurrences/${occurrenceId}/settlements`,
+        { amount, settledOn },
+        { "idempotency-key": key },
+      );
+      expect(settled.status).toBe(201);
+      return String(settled.body.id);
+    };
+
+    const bill = await createOccurrence("EXPENSE", "60.00");
+    // Mais registros do que uma página da lista de movimentações comporta.
+    for (let index = 0; index < 55; index += 1) {
+      await settle(bill, "1.00", `${month}-05`, `functional-cash-flow-${index}`);
+    }
+    const income = await createOccurrence("INCOME", "500.00");
+    await settle(income, "200.00", `${month}-03`, "functional-cash-flow-income");
+
+    const flow = await request("GET", `/workspaces/${workspaceId}/months/${month}/cash-flow`);
+    expect(flow.status).toBe(200);
+    expect(flow.body).toMatchObject({
+      openingBalance: "100.00",
+      received: "200.00",
+      paid: "55.00",
+      closingBalance: "245.00",
+      days: [
+        { date: `${month}-03`, balance: "300.00", movements: [{ signedAmount: "200.00" }] },
+        { date: `${month}-05`, balance: "245.00" },
+      ],
+    });
+    const days = flow.body.days as { movements: { id: string }[] }[];
+    expect(days[1]!.movements).toHaveLength(55);
+
+    // O estorno volta ao saldo, mas as duas movimentações continuam visíveis.
+    const reversal = await request(
+      "POST",
+      `/workspaces/${workspaceId}/movements/${days[1]!.movements[0]!.id}/reversals`,
+      { reason: "Correção" },
+      { "idempotency-key": "functional-cash-flow-reversal" },
+    );
+    expect(reversal.status).toBe(201);
+    const reversedOn = String(reversal.body.settledOn);
+    const after = await request(
+      "GET",
+      `/workspaces/${workspaceId}/months/${reversedOn.slice(0, 7)}/cash-flow`,
+    );
+    expect(after.body).toMatchObject({ closingBalance: "246.00" });
+    expect((after.body.days as { date: string }[]).at(-1)).toMatchObject({
+      date: reversedOn,
+      balance: "246.00",
+    });
+
+    const invalid = await request("GET", `/workspaces/${workspaceId}/months/2026-13/cash-flow`);
+    expect(invalid.status).toBe(400);
+  });
+
+  test("sums the active monthly rules", async () => {
+    const workspaceId = await createWorkspace("0.00", "Totais das recorrências");
+    const month = competenceNow();
+    const totals = () => request("GET", `/workspaces/${workspaceId}/recurrence-totals`);
+    expect((await totals()).body).toEqual({
+      income: "0.00",
+      expenses: "0.00",
+      remaining: "0.00",
+    });
+
+    await request("POST", `/workspaces/${workspaceId}/income-sources`, {
+      name: "Salário",
+      amount: "1000.00",
+      expectedDay: 5,
+      competence: month,
+    });
+    for (const amount of ["300.00", "900.50"]) {
+      const created = await request("POST", `/workspaces/${workspaceId}/expense-rules`, {
+        name: `Conta ${amount}`,
+        category: "Moradia",
+        amount,
+        dueDay: 10,
+        competence: month,
+      });
+      expect(created.status).toBe(201);
+    }
+    expect((await totals()).body).toEqual({
+      income: "1000.00",
+      expenses: "1200.50",
+      remaining: "-200.50",
+    });
+
+    const rules = await request("GET", `/workspaces/${workspaceId}/expense-rules`);
+    const rule = (rules.body.items as { id: string; version: number; amount: string }[]).find(
+      (item) => item.amount === "900.50",
+    )!;
+    const removed = await request("PATCH", `/workspaces/${workspaceId}/expense-rules/${rule.id}`, {
+      version: rule.version,
+      effectiveFrom: month,
+      active: false,
+    });
+    expect(removed.status).toBe(200);
+    expect((await totals()).body).toMatchObject({ expenses: "300.00", remaining: "700.00" });
+  });
+
+  test.each([
+    ["expense-rules", { dueDay: 12, category: "Serviços" }],
+    ["income-sources", { expectedDay: 12 }],
+  ])("removes %s even when a change is already scheduled", async (path, fields) => {
+    const workspaceId = await createWorkspace("0.00", `Remoção com alteração agendada ${path}`);
+    const current = competenceNow();
+    const next = shiftCompetence(current, 1);
+    const base = `/workspaces/${workspaceId}`;
+    const created = await request("POST", `${base}/${path}`, {
+      name: "Recorrência agendada",
+      amount: "80.00",
+      competence: current,
+      ...fields,
+    });
+    expect(created.status).toBe(201);
+    const list = await request("GET", `${base}/${path}`);
+    const [rule] = list.body.items as { id: string; version: number }[];
+    const patch = (version: number, change: object) =>
+      request("PATCH", `${base}/${path}/${rule!.id}`, { version, ...change });
+
+    const scheduled = await patch(rule!.version, { effectiveFrom: next, amount: "100.00" });
+    expect(scheduled.status).toBe(200);
+    const removed = await patch(rule!.version + 1, { effectiveFrom: current, active: false });
+    expect(removed.status).toBe(200);
+    expect(removed.body.active).toBe(false);
+    const generated = await request("POST", `${base}/months/${next}/generate`);
+    expect(generated.body.created).toBe(0);
+
+    const restored = await patch(rule!.version + 2, { effectiveFrom: current, active: true });
+    expect(restored.body).toMatchObject({ active: true, amount: "100.00" });
+    const regenerated = await request("POST", `${base}/months/${next}/generate`);
+    expect(regenerated.body.created).toBe(1);
+  });
+
   test("requires confirmation to close with pending items and reopens with an audit reason", async () => {
     const workspaceId = await createWorkspace("500.00", "Fechamento de mês");
     const currentMonth = competenceNow();

@@ -103,6 +103,12 @@ export class FinanceService {
     );
   }
 
+  monthCashFlow(workspaceId: string, competence: string) {
+    return this.validateCompetence(competence).then(() =>
+      this.repository.getMonthCashFlow(workspaceId, competence),
+    );
+  }
+
   monthFunding(workspaceId: string, competence: string) {
     return this.validateCompetence(competence).then(() =>
       this.repository.getMonthFunding(workspaceId, competence),
@@ -207,6 +213,10 @@ export class FinanceService {
     requestId: string,
   ) {
     return this.repository.cancelOccurrence(workspaceId, occurrenceId, input, actor, requestId);
+  }
+
+  recurrenceTotals(workspaceId: string) {
+    return this.repository.getRecurrenceTotals(workspaceId);
   }
 
   listRules(workspaceId: string) {

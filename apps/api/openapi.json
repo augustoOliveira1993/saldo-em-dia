@@ -198,6 +198,70 @@
         ]
       }
     },
+    "/api/v1/workspaces/{workspaceId}/months/{month}/cash-flow": {
+      "get": {
+        "operationId": "FinanceController_cashFlow",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Movimentações do mês por dia, com o saldo ao fim de cada dia."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "financial workspace"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/recurrence-totals": {
+      "get": {
+        "operationId": "FinanceController_recurrenceTotals",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Soma mensal das receitas e contas recorrentes ativas."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "financial workspace"
+        ]
+      }
+    },
     "/api/v1/workspaces/{workspaceId}/months/{month}/forecast": {
       "get": {
         "operationId": "FinanceController_forecast",

@@ -13,10 +13,12 @@ import type {
   HistoricalImportRequest,
   HistoricalImportResult,
   MovementList,
+  MonthCashFlow,
   MonthForecast,
   MonthFunding,
   MonthLedger,
   MonthSummary,
+  RecurrenceTotals,
   IncomeSource as IncomeSourceContract,
   ExpenseRule as ExpenseRuleContract,
   Occurrence,
@@ -243,6 +245,61 @@ export class PrismaFinanceRepository implements FinanceRepository {
       },
       balance: points.map(serializePoint),
       lowestBalance: lowest ? serializePoint(lowest) : null,
+    };
+  }
+
+  async getMonthCashFlow(workspaceId: string, competence: string): Promise<MonthCashFlow> {
+    const [summary, rows] = await Promise.all([
+      this.calculateSummary(this.prisma, workspaceId, competence),
+      this.prisma.cashMovement.findMany({
+        where: {
+          workspaceId,
+          settledOn: { gte: monthStart(competence), lte: monthEnd(competence) },
+        },
+        include: { occurrence: true, reversedBy: true },
+        orderBy: [{ settledOn: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+      }),
+    ]);
+
+    let balanceCents = this.moneyCents(summary.openingBalance);
+    const days: MonthCashFlow["days"] = [];
+    for (const row of rows) {
+      const movement = this.serializeMovement(row);
+      balanceCents += row.signedAmountCents;
+      const balance = centsToMoney(balanceCents);
+      const day = days.at(-1);
+      if (day?.date === movement.settledOn) {
+        day.movements.push(movement);
+        day.balance = balance;
+      } else {
+        days.push({ date: movement.settledOn, balance, movements: [movement] });
+      }
+    }
+    return {
+      workspaceId,
+      competence,
+      openingBalance: summary.openingBalance,
+      received: summary.received,
+      paid: summary.paid,
+      closingBalance: centsToMoney(balanceCents),
+      days,
+    };
+  }
+
+  async getRecurrenceTotals(workspaceId: string): Promise<RecurrenceTotals> {
+    const where = { workspaceId, active: true };
+    const [incomes, expenses] = await Promise.all([
+      this.prisma.incomeSource.findMany({ where, select: { expectedCents: true } }),
+      this.prisma.expenseRule.findMany({ where, select: { expectedCents: true } }),
+    ]);
+    const sum = (rules: { expectedCents: bigint }[]) =>
+      rules.reduce((total, rule) => total + rule.expectedCents, 0n);
+    const incomeCents = sum(incomes);
+    const expensesCents = sum(expenses);
+    return {
+      income: centsToMoney(incomeCents),
+      expenses: centsToMoney(expensesCents),
+      remaining: centsToMoney(incomeCents - expensesCents),
     };
   }
 
@@ -1256,6 +1313,17 @@ export class PrismaFinanceRepository implements FinanceRepository {
           createdBy: actor.id,
         },
       });
+      if (input.active !== undefined) {
+        // Remover ou reativar vale dali em diante, inclusive para alterações já agendadas.
+        await tx.incomeSourceRevision.updateMany({
+          where: {
+            workspaceId,
+            incomeSourceId: sourceId,
+            effectiveFrom: { gt: input.effectiveFrom },
+          },
+          data: { active: input.active },
+        });
+      }
       const nextRevision = await tx.incomeSourceRevision.findFirst({
         where: {
           workspaceId,
@@ -1396,6 +1464,17 @@ export class PrismaFinanceRepository implements FinanceRepository {
           createdBy: actor.id,
         },
       });
+      if (input.active !== undefined) {
+        // Remover ou reativar vale dali em diante, inclusive para alterações já agendadas.
+        await tx.expenseRuleRevision.updateMany({
+          where: {
+            workspaceId,
+            expenseRuleId: ruleId,
+            effectiveFrom: { gt: input.effectiveFrom },
+          },
+          data: { active: input.active },
+        });
+      }
       const nextRevision = await tx.expenseRuleRevision.findFirst({
         where: { workspaceId, expenseRuleId: ruleId, effectiveFrom: { gt: input.effectiveFrom } },
         orderBy: [{ effectiveFrom: "asc" }, { version: "asc" }],

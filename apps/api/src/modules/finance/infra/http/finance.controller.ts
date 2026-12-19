@@ -117,6 +117,20 @@ export class FinanceController {
     return this.finance.monthFunding(workspaceId, month);
   }
 
+  @Get("months/:month/cash-flow")
+  @ApiOkResponse({
+    description: "Movimentações do mês por dia, com o saldo ao fim de cada dia.",
+  })
+  cashFlow(@Param("workspaceId") workspaceId: string, @Param("month") month: string) {
+    return this.finance.monthCashFlow(workspaceId, month);
+  }
+
+  @Get("recurrence-totals")
+  @ApiOkResponse({ description: "Soma mensal das receitas e contas recorrentes ativas." })
+  recurrenceTotals(@Param("workspaceId") workspaceId: string) {
+    return this.finance.recurrenceTotals(workspaceId);
+  }
+
   @Get("months/:month/forecast")
   @ApiOkResponse({
     description: "Lançamentos em aberto, atrasos e saldo previsto por data até o fim do mês.",
