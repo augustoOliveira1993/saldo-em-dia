@@ -58,11 +58,11 @@ test("annual analysis shows cashflow, balances, monthly detail and recurring inc
   await expect(page.getByText("Recebido no ano", { exact: true })).toBeVisible();
   await expect(page.getByText("Pago no ano", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Recebido e pago por mês" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Saldo disponível e projeção" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Visão geral dos meses" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Saldo no fim de cada mês" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mês a mês" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Contas que aumentaram" })).toBeVisible();
   await expect(page.getByRole("img", { name: /Recebido e pago por mês/ })).toBeVisible();
-  await expect(page.getByRole("img", { name: /Saldo disponível e projeção/ })).toBeVisible();
+  await expect(page.getByRole("img", { name: /Saldo disponível e previsto/ })).toBeVisible();
   await page.getByRole("button", { name: "Mais", exact: true }).click();
   await expect(
     page.getByRole("dialog", { name: "Navegação" }).getByRole("link", { name: "Análises" }),
@@ -153,15 +153,26 @@ test("annual analysis compares recurring expenses between selected months", asyn
   await page.getByRole("option", { name: /outubro de 2026/i }).click();
 
   const increasesTable = page.getByRole("table", {
-    name: "Aumentos mensais de contas recorrentes",
+    name: "Contas que aumentaram",
   });
   const increasedExpense = increasesTable.getByRole("row", {
     name: /Conta E2E com aumento/,
   });
-  await expect(increasedExpense).toContainText("outubro de 2026");
-  await expect(increasedExpense).toContainText("dezembro de 2026");
+  await expect(increasesTable.getByRole("columnheader")).toContainText([
+    "Conta",
+    "outubro de 2026",
+    "dezembro de 2026",
+    "Aumento",
+    "Variação",
+  ]);
   await expect(increasedExpense).toContainText("R$ 30,00");
   await expect(increasedExpense).toContainText("30%");
+
+  const details = page.getByRole("heading", { name: /^Detalhes de/ });
+  await expect(details).toHaveText("Detalhes de dezembro de 2026");
+  await page.getByRole("button", { name: "Abrir outubro de 2026" }).click();
+  await expect(details).toHaveText("Detalhes de outubro de 2026");
+  await expect(details).toBeFocused();
 });
 
 test("a user can record a partial expense payment", async ({ page }) => {
@@ -288,78 +299,76 @@ test("edit errors for conflict and forbidden status keep the form values", async
   expect(patchCount).toBe(2);
 });
 
-test("recurrence edits show their effective competence and removal archives the rule", async ({
-  page,
-}) => {
-  await page.goto("/demo/recorrencias");
-  const name = "E2E recorrência " + Date.now();
-  await page.getByRole("button", { name: "Nova receita", exact: true }).click();
-  const createDialog = page.getByRole("dialog", { name: "Nova receita recorrente" });
-  await createDialog.getByLabel("Nome").fill(name);
-  await createDialog.getByLabel("Categoria").fill("Salário E2E");
-  await createDialog.getByLabel("Valor mensal").fill("900,00");
-  await createDialog.getByLabel("Dia esperado").fill("5");
-  await createDialog.getByRole("button", { name: "Criar recorrência" }).click();
-  await expect(createDialog).toBeHidden();
-  const editRuleButton = page.getByRole("button", { name: "Editar " + name });
-  await expect(editRuleButton).toBeVisible();
-  await editRuleButton.hover();
-  await expect(page.getByRole("tooltip")).toContainText("competência efetiva");
+test("recurring rules are created, edited, removed and restored", async ({ page }) => {
+  await page.goto("/demo/dashboard");
+  const workspace = await postThroughBff(page, "v1/workspaces", {
+    name: `Recorrências E2E ${Date.now()}`,
+    openingBalance: "0.00",
+  });
+  const { id } = workspace.body as { id: string };
+  await page.goto(`/${id}/recorrencias`);
+  const total = (label: string) => page.locator("dl > div").filter({ hasText: label });
 
-  await editRuleButton.click();
-  const editDialog = page.getByRole("dialog", { name: "Editar recorrência" });
-  await expect(
-    editDialog.getByText(/ocorrências abertas a partir desta competência/i),
-  ).toBeVisible();
-  const updatedName = name + " ajustada";
-  await editDialog.getByLabel("Nome").fill(updatedName);
-  await editDialog.getByRole("button", { name: "Salvar alteração" }).click();
-  const updatedRuleButton = page.getByRole("button", { name: "Editar " + updatedName });
-  await expect(updatedRuleButton).toBeVisible();
+  await page.getByRole("button", { name: "Nova recorrência" }).click();
+  const create = page.getByRole("dialog", { name: "Nova recorrência" });
+  await create.getByRole("combobox", { name: "Tipo" }).click();
+  await page.getByRole("option", { name: "Receita que se repete" }).click();
+  await expect(create.getByRole("combobox", { name: "Origem do dinheiro" })).toHaveCount(0);
+  await create.getByLabel("Nome").fill("Salário E2E");
+  await create.getByLabel("Categoria").fill("Salário");
+  await create.getByLabel("Valor mensal").fill("1.900,00");
+  await create.getByRole("button", { name: "Criar recorrência" }).click();
+  await expect(create).toBeHidden();
+  // A lista acompanha o tipo que acabou de ser criado.
+  await expect(page.getByRole("list", { name: "Receitas" })).toContainText("R$ 1.900,00");
 
-  const removeButton = page.getByRole("button", { name: "Remover recorrência " + updatedName });
-  await removeButton.hover();
-  await expect(page.getByRole("tooltip")).toContainText("cancele-os em Contas ou Receitas");
-  await removeButton.click();
-  const disableDialog = page.getByRole("dialog", { name: "Remover recorrência?" });
-  await expect(disableDialog.getByText(/continuam nas telas Contas ou Receitas/i)).toBeVisible();
-  await disableDialog.getByRole("button", { name: "Remover recorrência" }).click();
-  await expect(page.getByRole("button", { name: "Editar " + updatedName })).toHaveCount(0);
+  await page.getByRole("button", { name: /^Contas 0/ }).click();
+  await page.getByRole("button", { name: "Nova recorrência" }).click();
+  await create.getByLabel("Nome").fill("Internet E2E");
+  await create.getByLabel("Categoria").fill("Serviços");
+  await create.getByLabel("Valor mensal").fill("80,00");
+  await create.getByLabel("Dia esperado").fill("12");
+  await create.getByRole("combobox", { name: "Origem do dinheiro" }).click();
+  await page.getByRole("option", { name: /Salário E2E/ }).click();
+  await create.getByRole("button", { name: "Criar recorrência" }).click();
+  const bills = page.getByRole("list", { name: "Contas" });
+  await expect(bills).toContainText("Sai de Salário E2E");
+  await expect(total("Sobra antes dos avulsos")).toContainText("R$ 1.820,00");
 
-  const expenseName = "E2E conta recorrente " + Date.now();
-  await page.getByRole("button", { name: "Nova conta", exact: true }).click();
-  const expenseDialog = page.getByRole("dialog", { name: "Nova conta recorrente" });
-  await expenseDialog.getByLabel("Nome").fill(expenseName);
-  await expenseDialog.getByLabel("Categoria").fill("Serviços E2E");
-  await expenseDialog.getByLabel("Valor mensal").fill("80,00");
-  await expenseDialog.getByLabel("Dia esperado").fill("12");
-  await expenseDialog.getByRole("button", { name: "Criar recorrência" }).click();
-  await expect(expenseDialog).toBeHidden();
-  await expect(
-    page.getByRole("button", { name: "Remover recorrência " + expenseName }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Remover recorrência " + expenseName }).click();
-  const removeExpenseDialog = page.getByRole("dialog", { name: "Remover recorrência?" });
-  await removeExpenseDialog.getByRole("button", { name: "Remover recorrência" }).click();
-  await expect(page.getByRole("button", { name: "Editar " + expenseName })).toHaveCount(0);
+  await page.getByRole("button", { name: "Editar Internet E2E" }).click();
+  const edit = page.getByRole("dialog", { name: "Editar recorrência" });
+  await edit.getByLabel("Valor mensal").fill("100,00");
+  await expect(edit.getByText("De R$ 80,00 para R$ 100,00 por mês.")).toBeVisible();
+  await expect(edit.getByRole("radio")).toHaveCount(2);
+  await edit.getByRole("radio").last().check();
+  await edit.getByRole("button", { name: "Salvar alteração" }).click();
+  await expect(edit).toBeHidden();
+  await expect(total("Sai todo mês")).toContainText("R$ 100,00");
 
-  const showInactive = page.getByRole("button", { name: "Mostrar inativas" });
-  await expect(showInactive).toBeVisible();
-  await showInactive.hover();
-  await expect(page.getByRole("tooltip")).toContainText("para poder reativá-las");
-  await showInactive.click();
-  const rule = page
-    .locator("li")
-    .filter({ has: page.getByRole("button", { name: "Reativar " + updatedName }) });
-  await expect(rule.getByText("Inativa")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Reativar " + updatedName })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Reativar " + expenseName })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Ocultar inativas" })).toBeVisible();
-  await page.setViewportSize({ width: 390, height: 844 });
-  const fitsViewport = await page.evaluate(
-    () => document.documentElement.scrollWidth <= window.innerWidth,
-  );
-  expect(fitsViewport).toBe(true);
+  await page.getByRole("button", { name: "Remover recorrência Internet E2E" }).click();
+  const remove = page.getByRole("dialog", { name: "Remover recorrência?" });
+  await expect(remove.getByText(/Lançamentos que já existem continuam no mês/)).toBeVisible();
+  await remove.getByRole("button", { name: "Remover recorrência" }).click();
+  await expect(page.getByText("Nenhuma conta recorrente")).toBeVisible();
+  await expect(total("Sai todo mês")).toContainText("R$ 0,00");
+
+  await page.getByRole("button", { name: /^Removidas 1/ }).click();
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(page.getByRole("button", { name: "Reativar Internet E2E" })).toBeInViewport({
+      ratio: 1,
+    });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+  }
+  await page.getByRole("button", { name: "Reativar Internet E2E" }).click();
+  await page
+    .getByRole("dialog", { name: "Reativar recorrência?" })
+    .getByRole("button", { name: "Reativar recorrência" })
+    .click();
+  await expect(page.getByText("Nenhuma recorrência removida")).toBeVisible();
+  await expect(total("Sai todo mês")).toContainText("R$ 100,00");
 });
 
 test("viewers see financial records as read-only", async ({ page }) => {

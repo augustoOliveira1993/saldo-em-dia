@@ -1,120 +1,146 @@
 "use client";
 
 import Link from "next/link";
-import { Layers3, Wallet } from "lucide-react";
-import { useConsolidatedSummary } from "@/features/dashboard/hooks";
+import { Layers3 } from "lucide-react";
+import { EmptyState } from "@/components/layout/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { competenceLabel, formatDate, formatMoney } from "@/lib/utils";
+import { useConsolidatedSummary } from "@/features/dashboard/hooks";
+import { useSession } from "@/features/workspaces/hooks";
+import { cn, formatDate, formatMoney } from "@/lib/utils";
 import { workspaceHref } from "@/lib/workspace-navigation";
+import { workspaceRoleLabel } from "@/lib/workspace-role";
 import { useWorkspaceContext } from "@/providers/app-providers";
 
+// A partir do quarto espaço, o trecho fica neutro; o nome e o valor estão sempre na lista.
+const COLORS = ["bg-primary", "bg-[#b26a12]", "bg-[#2a78d6]"];
+const OTHER_COLOR = "bg-muted-foreground/50";
+
 export default function ConsolidatedPage() {
-  const { workspaceId, month } = useWorkspaceContext();
+  const { month } = useWorkspaceContext();
   const summary = useConsolidatedSummary();
+  const session = useSession();
+  const workspaces = summary.data?.workspaces ?? [];
+  // Não existe fatia negativa: com algum saldo abaixo de zero, a barra enganaria.
+  const showShares =
+    workspaces.length > 1 &&
+    workspaces.every((workspace) => !workspace.availableNow.startsWith("-")) &&
+    workspaces.some((workspace) => Number(workspace.availableNow) > 0);
 
   return (
     <section>
       <PageHeader
         eyebrow="Todos os espaços"
         title="Visão consolidada"
-        description="Compare o resultado de somar os espaços financeiros aos quais você tem acesso."
-        actions={
-          <Button asChild variant="outline">
-            <Link href={workspaceHref(workspaceId, "dashboard", month)}>Voltar ao espaço</Link>
-          </Button>
-        }
+        description="A soma do dinheiro disponível nos espaços a que você tem acesso."
       />
-
-      {summary.isError ? (
-        <Alert variant="destructive" className="mb-5">
-          Não foi possível carregar a soma dos espaços. Tente novamente.
-        </Alert>
-      ) : null}
-
-      <div className="mb-5 flex items-start gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-950">
-        <Layers3 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        <p>
-          Este saldo soma apenas o dinheiro já registrado como disponível; receitas e contas
-          previstas não entram aqui. A soma não transfere dinheiro. Se o mesmo saldo foi anotado em
-          mais de um espaço, ele será contado mais de uma vez.
-        </p>
-      </div>
-
-      <Card className="p-5 sm:p-6">
-        <div className="flex items-start justify-between gap-3">
+      <div className="space-y-4">
+        {summary.isError ? (
+          <Alert
+            variant="destructive"
+            className="flex flex-wrap items-center justify-between gap-3"
+          >
+            Não foi possível carregar a soma dos espaços.
+            <Button variant="outline" size="sm" onClick={() => void summary.refetch()}>
+              Tentar novamente
+            </Button>
+          </Alert>
+        ) : summary.isPending ? (
           <div>
-            <p className="text-xs font-medium text-muted-foreground">Saldo disponível somado</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Competência {summary.data ? competenceLabel(summary.data.competence) : "selecionada"}
-            </p>
+            <span className="sr-only">Carregando os espaços</span>
+            <div className="h-80 animate-pulse rounded-lg border bg-card" />
           </div>
-          <span className="flex size-9 items-center justify-center rounded-md bg-accent text-primary">
-            <Wallet className="size-4" aria-hidden="true" />
-          </span>
-        </div>
-        {summary.isPending ? (
-          <div className="mt-4 h-9 w-48 animate-pulse rounded bg-muted" />
         ) : (
-          <p className="mt-3 text-3xl font-semibold tracking-tight">
-            {formatMoney(summary.data?.totals.availableNow)}
-          </p>
-        )}
-        <p className="mt-2 text-xs text-muted-foreground">
-          Não inclui salários esperados nem contas ainda não pagas.
-        </p>
-      </Card>
-
-      <Card className="mt-5 overflow-hidden">
-        <div className="border-b p-4 sm:px-5">
-          <h2 className="text-sm font-semibold">Detalhamento por espaço</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {summary.data?.workspaces.length ?? 0} espaços incluídos nesta competência.
-          </p>
-        </div>
-        {summary.isPending ? (
-          <div className="space-y-3 p-5">
-            {[1, 2].map((row) => (
-              <div key={row} className="h-16 animate-pulse rounded bg-muted" />
-            ))}
-          </div>
-        ) : (summary.data?.workspaces.length ?? 0) === 0 ? (
-          <p className="p-5 text-sm text-muted-foreground">
-            Não há espaços financeiros disponíveis para esta conta.
-          </p>
-        ) : (
-          <ul className="divide-y">
-            {summary.data?.workspaces.map((workspace) => (
-              <li key={workspace.workspaceId} className="grid gap-3 p-4 sm:grid-cols-2 sm:px-5 xl:grid-cols-3 xl:items-center">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold">{workspace.workspaceName}</p>
-                  <Link
-                    href={workspaceHref(workspace.workspaceId, "dashboard", month)}
-                    className="text-xs text-primary underline-offset-4 hover:underline"
-                  >
-                    Abrir espaço
-                  </Link>
-                </div>
-                <WorkspaceAmount label="Saldo disponível" amount={workspace.availableNow} />
-                <p className="text-[11px] text-muted-foreground">
-                  Referência: {formatDate(workspace.asOf)}
+          <Card className="overflow-hidden">
+            <div className="space-y-4 p-4 sm:p-6">
+              <div>
+                <p className="text-sm text-muted-foreground">Disponível somado</p>
+                <p
+                  className={cn(
+                    "text-4xl font-semibold tracking-tight",
+                    summary.data.totals.availableNow.startsWith("-") && "text-destructive",
+                  )}
+                >
+                  {formatMoney(summary.data.totals.availableNow)}
                 </p>
-              </li>
-            ))}
-          </ul>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Não inclui salários a receber nem contas a pagar.
+                </p>
+              </div>
+              {showShares ? (
+                <div className="flex h-3.5 gap-0.5" aria-hidden="true">
+                  {workspaces.map((workspace, index) =>
+                    Number(workspace.availableNow) > 0 ? (
+                      <span
+                        key={workspace.workspaceId}
+                        className={cn("rounded", COLORS[index] ?? OTHER_COLOR)}
+                        style={{ flex: Number(workspace.availableNow) }}
+                      />
+                    ) : null,
+                  )}
+                </div>
+              ) : null}
+            </div>
+            {workspaces.length === 0 ? (
+              <EmptyState
+                title="Nenhum espaço disponível"
+                description="Esta conta ainda não participa de um espaço financeiro."
+              />
+            ) : (
+              <ul aria-label="Saldo por espaço" className="divide-y border-t">
+                {workspaces.map((workspace, index) => {
+                  const role = session.data?.workspaces.find(
+                    (item) => item.id === workspace.workspaceId,
+                  )?.role;
+                  const action = role === "VIEWER" ? "Consultar" : "Abrir";
+                  return (
+                    <li
+                      key={workspace.workspaceId}
+                      className="flex flex-wrap items-center gap-x-3.5 gap-y-2 px-4 py-3 sm:flex-nowrap sm:px-6"
+                    >
+                      {showShares ? (
+                        <span
+                          aria-hidden="true"
+                          className={cn("size-3 shrink-0 rounded-sm", COLORS[index] ?? OTHER_COLOR)}
+                        />
+                      ) : null}
+                      <span className="min-w-0 flex-1 basis-40">
+                        <span className="block break-words text-sm font-semibold">
+                          {workspace.workspaceName}
+                        </span>
+                        <span className="block text-xs leading-5 text-muted-foreground">
+                          {role ? `${workspaceRoleLabel[role]} · ` : ""}saldo de{" "}
+                          {formatDate(workspace.asOf)}
+                        </span>
+                      </span>
+                      <span className="whitespace-nowrap text-base font-semibold">
+                        {formatMoney(workspace.availableNow)}
+                      </span>
+                      <Button asChild variant="outline" size="lg" className="ml-auto min-w-24">
+                        <Link
+                          href={workspaceHref(workspace.workspaceId, "dashboard", month)}
+                          aria-label={`${action} ${workspace.workspaceName}`}
+                        >
+                          {action}
+                        </Link>
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
         )}
-      </Card>
+        <div className="flex items-start gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-950">
+          <Layers3 className="mt-1 size-4 shrink-0" aria-hidden="true" />
+          <p>
+            <strong>A soma não move dinheiro.</strong> Se o mesmo saldo foi anotado em mais de um
+            espaço, ele conta mais de uma vez.
+          </p>
+        </div>
+      </div>
     </section>
-  );
-}
-
-function WorkspaceAmount({ label, amount }: { label: string; amount: string }) {
-  return (
-    <div>
-      <p className="text-[11px] text-muted-foreground">{label}</p>
-      <p className="mt-0.5 text-sm font-medium">{formatMoney(amount)}</p>
-    </div>
   );
 }
