@@ -5,13 +5,13 @@ test("the sidebar groups every screen and marks the current one", async ({ page 
   const menu = page.getByRole("navigation", { name: "Navegação principal" });
   const groups = {
     "Dia a dia": ["Visão do mês", "Contas", "Receitas", "Fluxo de caixa"],
-    Planejar: ["Recorrências"],
+    Planejar: ["Recorrências", "Fechamento do mês"],
     Acompanhar: ["Análises", "Histórico", "Visão consolidada"],
   };
   for (const [name, items] of Object.entries(groups)) {
     await expect(menu.getByRole("list", { name, exact: true }).getByRole("link")).toHaveText(items);
   }
-  await expect(menu.getByRole("link")).toHaveCount(9);
+  await expect(menu.getByRole("link")).toHaveCount(10);
   await expect(menu.locator('[aria-current="page"]')).toHaveText("Histórico");
 
   await menu.getByRole("link", { name: "Configurações" }).click();
@@ -53,7 +53,7 @@ for (const width of [320, 390]) {
     const more = bar.getByRole("button", { name: "Mais", exact: true });
     await more.click();
     const panel = page.getByRole("dialog", { name: "Navegação" });
-    await expect(panel.getByRole("link")).toHaveCount(9);
+    await expect(panel.getByRole("link")).toHaveCount(10);
     await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();
     await expect(more).toBeFocused();

@@ -9,6 +9,7 @@ import {
   History,
   Layers3,
   LayoutDashboard,
+  LockKeyhole,
   Repeat2,
   Settings2,
   WalletCards,
@@ -39,7 +40,10 @@ const navigationGroups: { label?: string; items: NavigationItem[] }[] = [
   },
   {
     label: "Planejar",
-    items: [{ id: "recorrencias", label: "Recorrências", icon: Repeat2 }],
+    items: [
+      { id: "recorrencias", label: "Recorrências", icon: Repeat2 },
+      { id: "fechamento", label: "Fechamento do mês", icon: LockKeyhole },
+    ],
   },
   {
     label: "Acompanhar",

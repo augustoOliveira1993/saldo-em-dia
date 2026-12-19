@@ -219,7 +219,7 @@ export default function DashboardPage() {
             <p className="mt-6 text-sm text-muted-foreground">Resumo indisponível.</p>
           )}
           <Button asChild variant="outline" className="mt-5 w-full">
-            <Link href={workspaceHref(workspaceId, "configuracoes", month)}>Revisar fechamento mensal</Link>
+            <Link href={workspaceHref(workspaceId, "fechamento", month)}>Revisar fechamento mensal</Link>
           </Button>
         </Card>
       </div>
