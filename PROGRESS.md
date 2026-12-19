@@ -272,3 +272,10 @@ Criar a primeira conta pela tela de login e concluir o onboarding; antes de prod
 - Preparação E2E: bancos SQLite temporários fora do repositório, com migrations e seed demonstrativa. A API de teste rodou pelo build existente (`node dist/main.js`, porta 4317) e a web na porta 4318, sem usar a base pessoal.
 - Verificações: `pnpm --filter @saldo/web typecheck`; `pnpm --filter @saldo/web lint`; `pnpm --filter @saldo/web exec eslint e2e`; `pnpm check:boundaries`; Playwright com `playwright.config.ts` (17 testes passaram, 6 novos, com viewports de 320 e 390 px); `pnpm --filter @saldo/web build`; `git diff --check`.
 - A primeira rodada E2E encontrou perda de foco ao abrir o formulário pelo botão “+”, corrigida antes do commit. Os testes da API não foram executados, pois ela não mudou.
+
+## Tela de Fechamento do mês — 2026-12-19
+
+- Criei `/[workspaceId]/fechamento`, em três passos: conferir o saldo, resolver o que está em aberto e fechar. O mês fechado mostra o saldo levado adiante e permite reabrir com motivo. A lista lateral traz a situação dos meses do ano. O cartão saiu de Configurações, que mantém um atalho, e o link da Visão do mês aponta para a nova tela.
+- Fechar e reabrir aparecem só para o proprietário, como a API já exige. Valores e contagem de pendências vêm do resumo da API e incluem meses anteriores.
+- Corrigi um travamento reproduzido em E2E antes da correção: a web tratava como erro a recusa da API em gerar recorrências e ficava presa no carregamento em mês fechado (409) e para o perfil leitor (403). O 409 só é aceito quando o resumo confirma `CLOSED`. A API não mudou.
+- Verificações: typecheck e lint da web; `pnpm --filter @saldo/web exec eslint e2e`; `pnpm check:boundaries`; Playwright em SQLite temporário isolado (23 testes passaram, 6 novos, com 320 e 390 px); `pnpm --filter @saldo/web build`; `git diff --check`. Testes da API não foram executados, pois ela não mudou.

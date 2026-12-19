@@ -15,5 +15,5 @@ O menu listava nove itens sem hierarquia. No celular, os atalhos ficavam no topo
 
 ## Consequências
 
-- “Fechamento do mês” entra em Planejar quando tiver tela própria. Até lá, continua em Configurações.
+- “Fechamento do mês” fica em Planejar, com tela própria (`/fechamento`). Configurações mantém apenas um atalho.
 - O menu não mostra contador de contas atrasadas, porque a API não expõe essa informação e a web não deve calculá-la.
