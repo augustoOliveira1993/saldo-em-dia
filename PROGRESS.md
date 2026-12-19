@@ -279,3 +279,11 @@ Criar a primeira conta pela tela de login e concluir o onboarding; antes de prod
 - Fechar e reabrir aparecem só para o proprietário, como a API já exige. Valores e contagem de pendências vêm do resumo da API e incluem meses anteriores.
 - Corrigi um travamento reproduzido em E2E antes da correção: a web tratava como erro a recusa da API em gerar recorrências e ficava presa no carregamento em mês fechado (409) e para o perfil leitor (403). O 409 só é aceito quando o resumo confirma `CLOSED`. A API não mudou.
 - Verificações: typecheck e lint da web; `pnpm --filter @saldo/web exec eslint e2e`; `pnpm check:boundaries`; Playwright em SQLite temporário isolado (23 testes passaram, 6 novos, com 320 e 390 px); `pnpm --filter @saldo/web build`; `git diff --check`. Testes da API não foram executados, pois ela não mudou.
+
+## Visão do mês no novo layout — 2026-12-19
+
+- A tela mostra a conta completa (disponível + a receber − a pagar = previsto), a lista “O que fazer agora” com atrasados primeiro e ação de pagar ou receber, o gráfico do saldo até o fim do mês com o ponto mais baixo e o orçamento com acesso ao fechamento.
+- Adicionei `GET /v1/workspaces/:workspaceId/months/:month/forecast` (ADR 0011) e atualizei `apps/api/openapi.json`.
+- “De onde sai cada conta” ficou fora, pois a API não expõe o total por origem.
+- As verificações rodaram em uma cópia isolada do projeto, para não interferir na API e na base em uso. Testes funcionais em PostgreSQL temporário (porta 5439, parado ao final); E2E em SQLite temporário.
+- Verificações: typecheck e lint de API e web; lint dos E2E; `pnpm check:boundaries`; `pnpm --filter @saldo/api test:unit` (8 testes, 3 novos); `pnpm --filter @saldo/api test:functional` (11 testes, 1 novo); `contract:generate` e `contract:check`; Playwright (26 testes, 3 novos, com 320 e 390 px); build da API e da web; `git diff --check`.

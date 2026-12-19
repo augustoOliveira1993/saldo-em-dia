@@ -39,3 +39,4 @@
 | T035 | Escolher dois meses para comparar aumentos de contas recorrentes                | T034        | Concluída; 10 funcionais, 11 E2E e OpenAPI atualizados |
 | T036 | Agrupar o menu e criar barra inferior com novo lançamento no celular            | T012        | Concluída; 17 E2E, typecheck, lint e build web passaram |
 | T037 | Criar a tela de Fechamento do mês e liberar a consulta de meses fechados       | T010,T036   | Concluída; 23 E2E, typecheck, lint e build web passaram |
+| T038 | Refazer a Visão do mês com atrasos e menor saldo calculados na API              | T010,T036   | Concluída; 8 unitários, 11 funcionais, 26 E2E e OpenAPI atualizados |
