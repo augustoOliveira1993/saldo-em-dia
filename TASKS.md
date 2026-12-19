@@ -37,3 +37,4 @@
 | T033 | Melhorar o fluxo de escolha da competência no cabeçalho                         | T022        | Concluída; seletor por ano/mês, atalho para mês atual e 10 E2E aprovados |
 | T034 | Exibir análises anuais, fluxo, saldo e aumento de contas recorrentes            | T010,T013   | Concluída; API funcional, 10 E2E, typecheck e lint passaram |
 | T035 | Escolher dois meses para comparar aumentos de contas recorrentes                | T034        | Concluída; 10 funcionais, 11 E2E e OpenAPI atualizados |
+| T036 | Agrupar o menu e criar barra inferior com novo lançamento no celular            | T012        | Concluída; 17 E2E, typecheck, lint e build web passaram |

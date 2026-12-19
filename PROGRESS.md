@@ -263,3 +263,12 @@ Criar a primeira conta pela tela de login e concluir o onboarding; antes de prod
 - Adicionei `GET /v1/workspaces/:workspaceId/annual-overview/expense-increases?fromCompetence=YYYY-MM&toCompetence=YYYY-MM`; a rota permanece protegida pelo acesso ao espaço. Atualizei `apps/api/openapi.json`. O teste funcional cobre meses não consecutivos (R$ 100,00 → R$ 130,00) e a rejeição de ordem inválida.
 - Preparação E2E: SQLite isolado `apps/web/.next-e2e-analysis/annual-comparison-final.db`, migrations aplicadas, Prisma Client gerado e seed demonstrativa carregada. Testes funcionais usaram um PostgreSQL temporário em `%TEMP%`, na porta 5433; o serviço foi parado ao final.
 - Verificações: typecheck API/web, lint API/web/E2E; `pnpm --filter @saldo/api test:functional` (10 testes passaram); `pnpm test:e2e` (11 testes passaram, incluindo seleção de meses e viewports de 320/390 px); `pnpm --filter @saldo/api contract:generate` e `contract:check` passaram; build `pnpm exec turbo run build --filter=@saldo/api --filter=@saldo/web --force --env-mode=loose` (5 tarefas passaram com Prisma SQLite gerado); `git diff --check`.
+
+## Navegação agrupada e barra inferior — 2026-12-19
+
+- Reorganizei o menu em Dia a dia, Planejar e Acompanhar, com Configurações separada. Abaixo de 1024 px, uma barra inferior substitui os atalhos do topo e traz o botão “Novo lançamento”, oculto para o perfil somente leitura. “Mais” abre o menu completo em um painel lateral.
+- Criar um lançamento também atualiza a Visão consolidada. O nome do espaço financeiro não transborda mais do seletor.
+- “Fechamento do mês” e o contador de contas atrasadas ficaram fora: o primeiro depende de uma tela própria; o segundo, de um dado da API.
+- Preparação E2E: bancos SQLite temporários fora do repositório, com migrations e seed demonstrativa. A API de teste rodou pelo build existente (`node dist/main.js`, porta 4317) e a web na porta 4318, sem usar a base pessoal.
+- Verificações: `pnpm --filter @saldo/web typecheck`; `pnpm --filter @saldo/web lint`; `pnpm --filter @saldo/web exec eslint e2e`; `pnpm check:boundaries`; Playwright com `playwright.config.ts` (17 testes passaram, 6 novos, com viewports de 320 e 390 px); `pnpm --filter @saldo/web build`; `git diff --check`.
+- A primeira rodada E2E encontrou perda de foco ao abrir o formulário pelo botão “+”, corrigida antes do commit. Os testes da API não foram executados, pois ela não mudou.
