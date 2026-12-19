@@ -25,6 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useLogout } from "@/features/workspaces/use-logout";
 import { useWorkspaceContext } from "@/providers/app-providers";
 import { cn, competenceLabel } from "@/lib/utils";
 import { workspaceHref } from "@/lib/workspace-navigation";
@@ -39,6 +40,7 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const logout = useLogout();
   const { month, setMonth, monthReady, monthError } = useWorkspaceContext();
   const [menuOpen, setMenuOpen] = useState(false);
   const session = useQuery({
@@ -50,36 +52,6 @@ export function AppShell({
   const activeWorkspace = workspaces.find((workspace) => workspace.id === workspaceId);
   const canCreate = activeWorkspace !== undefined && activeWorkspace.role !== "VIEWER";
   const menuProps = { workspaceId, month, currentScreen };
-
-  async function logout() {
-    queryClient.clear();
-    if ((process.env.NEXT_PUBLIC_AUTH_MODE ?? "demo") === "demo") {
-      router.replace("/login");
-      router.refresh();
-      return;
-    }
-
-    const authOrigin = process.env.NEXT_PUBLIC_AUTH_ORIGIN ?? "http://localhost:3003";
-    const loginUrl = new URL("/login", authOrigin);
-    loginUrl.searchParams.set("returnTo", window.location.origin);
-    try {
-      const response = await fetch(new URL("/api/auth/logout", authOrigin), {
-        method: "POST",
-        credentials: "include",
-      });
-      const payload: unknown = await response.json().catch(() => null);
-      const redirectTo =
-        typeof payload === "object" &&
-        payload !== null &&
-        "redirectTo" in payload &&
-        typeof payload.redirectTo === "string"
-          ? payload.redirectTo
-          : undefined;
-      window.location.assign(redirectTo ?? loginUrl.toString());
-    } catch {
-      window.location.assign(loginUrl.toString());
-    }
-  }
 
   function switchWorkspace(nextWorkspaceId: string) {
     if (nextWorkspaceId !== workspaceId)
