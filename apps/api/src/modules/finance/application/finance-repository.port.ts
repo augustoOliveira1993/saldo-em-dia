@@ -3,6 +3,7 @@ import type {
   ConsolidatedSummary,
   HistoricalImportRequest,
   HistoricalImportResult,
+  MonthForecast,
   MonthSummary,
   AnnualOverview,
   IncomeSource as IncomeSourceContract,
@@ -42,6 +43,7 @@ export interface FinanceRepository {
     requestId: string,
   ): Promise<{ id: string; name: string }>;
   getSummary(workspaceId: string, competence: string): Promise<MonthSummary>;
+  getMonthForecast(workspaceId: string, competence: string): Promise<MonthForecast>;
   getAnnualOverview(workspaceId: string, year: number): Promise<AnnualOverview>;
   getAnnualExpenseIncreases(
     workspaceId: string,

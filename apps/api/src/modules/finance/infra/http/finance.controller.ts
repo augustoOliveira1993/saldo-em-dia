@@ -95,6 +95,14 @@ export class FinanceController {
     return this.finance.summary(workspaceId, month);
   }
 
+  @Get("months/:month/forecast")
+  @ApiOkResponse({
+    description: "Lançamentos em aberto, atrasos e saldo previsto por data até o fim do mês.",
+  })
+  forecast(@Param("workspaceId") workspaceId: string, @Param("month") month: string) {
+    return this.finance.monthForecast(workspaceId, month);
+  }
+
   @Get("annual-overview")
   @ApiOkResponse({ description: "Visão anual com saldos, movimentos e aumentos de recorrências." })
   annualOverview(

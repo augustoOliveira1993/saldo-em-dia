@@ -13,6 +13,7 @@ import type {
   HistoricalImportRequest,
   HistoricalImportResult,
   MovementList,
+  MonthForecast,
   MonthSummary,
   IncomeSource as IncomeSourceContract,
   ExpenseRule as ExpenseRuleContract,
@@ -45,6 +46,7 @@ import {
   centsToMoney,
   parseMoneyToCents,
 } from "../../domain/money.js";
+import { lowestBalance, projectBalance } from "../../domain/forecast.js";
 import {
   residualCentsFor,
   serializeOccurrence,
@@ -163,6 +165,78 @@ export class PrismaFinanceRepository implements FinanceRepository {
 
   async getSummary(workspaceId: string, competence: string): Promise<MonthSummary> {
     return this.calculateSummary(this.prisma, workspaceId, competence);
+  }
+
+  async getMonthForecast(workspaceId: string, competence: string): Promise<MonthForecast> {
+    const workspace = await this.prisma.financialWorkspace.findUnique({
+      where: { id: workspaceId },
+      select: { timezone: true },
+    });
+    if (!workspace) throw new NotFoundException("Espaço financeiro não encontrado.");
+
+    const today = dateInTimezone(new Date(), workspace.timezone);
+    const [summary, rows] = await Promise.all([
+      this.calculateSummary(this.prisma, workspaceId, competence),
+      this.prisma.monthlyOccurrence.findMany({
+        where: {
+          workspaceId,
+          competence: { lte: competence },
+          expectedDate: { lte: monthEnd(competence) },
+          cancelledAt: null,
+        },
+        include: { movements: true, fundingSource: { select: { name: true } } },
+        orderBy: [{ expectedDate: "asc" }, { id: "asc" }],
+      }),
+    ]);
+
+    let overdueCount = 0;
+    let overdueToPayCents = 0n;
+    let overdueToReceiveCents = 0n;
+    const items: MonthForecast["items"] = [];
+    const entries: { date: string; signedCents: bigint }[] = [];
+    for (const row of rows as OccurrenceWithMovements[]) {
+      const residual = residualCentsFor(row);
+      if (residual === 0n) continue;
+      const item = serializeOccurrence(row);
+      const overdue = residual !== null && item.expectedDate < today;
+      items.push({ ...item, overdue });
+      if (residual === null) continue;
+      const isIncome = row.kind === OccurrenceKind.INCOME;
+      entries.push({ date: item.expectedDate, signedCents: isIncome ? residual : -residual });
+      if (!overdue) continue;
+      overdueCount += 1;
+      if (isIncome) overdueToReceiveCents += residual;
+      else overdueToPayCents += residual;
+    }
+
+    const firstDay = `${competence}-01`;
+    const points =
+      competence < today.slice(0, 7)
+        ? []
+        : projectBalance(
+            this.moneyCents(summary.availableNow),
+            summary.asOf,
+            today > firstDay ? today : firstDay,
+            entries,
+          );
+    const lowest = lowestBalance(points);
+    const serializePoint = (point: { date: string; balanceCents: bigint }) => ({
+      date: point.date,
+      balance: centsToMoney(point.balanceCents),
+    });
+    return {
+      workspaceId,
+      competence,
+      today,
+      items,
+      overdue: {
+        count: overdueCount,
+        toPay: centsToMoney(overdueToPayCents),
+        toReceive: centsToMoney(overdueToReceiveCents),
+      },
+      balance: points.map(serializePoint),
+      lowestBalance: lowest ? serializePoint(lowest) : null,
+    };
   }
 
   async getAnnualOverview(workspaceId: string, year: number): Promise<AnnualOverview> {

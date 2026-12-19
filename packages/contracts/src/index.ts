@@ -111,6 +111,24 @@ export const monthSummarySchema = z.object({
   monthStatus: z.enum(["OPEN", "CLOSED"]),
 });
 
+export const balancePointSchema = z.object({ date: dateSchema, balance: moneySchema });
+
+export const monthForecastSchema = z.object({
+  workspaceId: z.string(),
+  competence: competenceSchema,
+  today: dateSchema,
+  /** Tudo o que segue em aberto até o fim do mês, inclusive de competências anteriores. */
+  items: z.array(occurrenceSchema.extend({ overdue: z.boolean() })),
+  overdue: z.object({
+    count: z.number().int().nonnegative(),
+    toPay: moneySchema,
+    toReceive: moneySchema,
+  }),
+  /** Vazio em meses passados, que não têm o que projetar. */
+  balance: z.array(balancePointSchema),
+  lowestBalance: balancePointSchema.nullable(),
+});
+
 export const annualOverviewMovementSchema = z.object({
   id: z.string(),
   occurrenceId: z.string(),
@@ -240,6 +258,7 @@ export type ExpenseRule = z.infer<typeof expenseRuleSchema>;
 export type RecurrenceRules = z.infer<typeof recurrenceRulesSchema>;
 export type Movement = z.infer<typeof movementSchema>;
 export type MonthSummary = z.infer<typeof monthSummarySchema>;
+export type MonthForecast = z.infer<typeof monthForecastSchema>;
 export type AnnualOverview = z.infer<typeof annualOverviewSchema>;
 export type ConsolidatedSummary = z.infer<typeof consolidatedSummarySchema>;
 export type HistoricalImportRow = z.infer<typeof historicalImportRowSchema>;

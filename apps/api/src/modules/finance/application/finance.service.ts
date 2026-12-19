@@ -103,6 +103,12 @@ export class FinanceService {
     );
   }
 
+  monthForecast(workspaceId: string, competence: string) {
+    return this.validateCompetence(competence).then(() =>
+      this.repository.getMonthForecast(workspaceId, competence),
+    );
+  }
+
   getAnnualOverview(workspaceId: string, year: number) {
     return this.repository.getAnnualOverview(workspaceId, year);
   }

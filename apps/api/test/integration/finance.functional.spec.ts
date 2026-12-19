@@ -724,6 +724,80 @@ describe("finance API with PostgreSQL", () => {
     expect(isolated.body.items).toEqual([]);
   });
 
+  test("forecasts overdue entries and the lowest balance across competences", async () => {
+    const workspaceId = await createWorkspace("100.00", "Previsão do mês");
+    const currentMonth = competenceNow();
+    const previousMonth = shiftCompetence(currentMonth, -1);
+    const nextMonth = shiftCompetence(currentMonth, 1);
+    const create = (
+      kind: "INCOME" | "EXPENSE",
+      description: string,
+      amount: string,
+      expectedDate: string,
+    ) =>
+      request("POST", `/workspaces/${workspaceId}/occurrences`, {
+        kind,
+        description,
+        amount,
+        expectedDate,
+        competence: expectedDate.slice(0, 7),
+      });
+    const overdue = await create("EXPENSE", "Conta atrasada", "60.00", `${previousMonth}-10`);
+    expect(overdue.status).toBe(201);
+    await create("EXPENSE", "Conta futura", "90.00", `${nextMonth}-01`);
+    await create("INCOME", "Receita futura", "200.00", `${nextMonth}-05`);
+
+    const current = await request(
+      "GET",
+      `/workspaces/${workspaceId}/months/${currentMonth}/forecast`,
+    );
+    expect(current.status).toBe(200);
+    expect(current.body).toMatchObject({
+      today: today(),
+      items: [{ description: "Conta atrasada", competence: previousMonth, overdue: true }],
+      overdue: { count: 1, toPay: "60.00", toReceive: "0.00" },
+      balance: [
+        { date: today(), balance: "100.00" },
+        { date: today(), balance: "40.00" },
+      ],
+      lowestBalance: { date: today(), balance: "40.00" },
+    });
+
+    const next = await request("GET", `/workspaces/${workspaceId}/months/${nextMonth}/forecast`);
+    expect(next.body.lowestBalance).toEqual({ date: `${nextMonth}-01`, balance: "-50.00" });
+    const nextSummary = await request(
+      "GET",
+      `/workspaces/${workspaceId}/months/${nextMonth}/summary`,
+    );
+    const nextBalance = next.body.balance as { date: string; balance: string }[];
+    expect(nextBalance.at(-1)).toEqual({ date: `${nextMonth}-05`, balance: "150.00" });
+    expect(nextSummary.body.projectedBalance).toBe("150.00");
+
+    const previous = await request(
+      "GET",
+      `/workspaces/${workspaceId}/months/${previousMonth}/forecast`,
+    );
+    expect(previous.body).toMatchObject({ balance: [], lowestBalance: null });
+    expect(previous.body.items).toHaveLength(1);
+
+    const settled = await request(
+      "POST",
+      `/workspaces/${workspaceId}/occurrences/${String(overdue.body.id)}/settlements`,
+      { amount: "60.00", settledOn: today() },
+      { "idempotency-key": "functional-forecast-key-1" },
+    );
+    expect(settled.status).toBe(201);
+    const afterPayment = await request(
+      "GET",
+      `/workspaces/${workspaceId}/months/${currentMonth}/forecast`,
+    );
+    expect(afterPayment.body).toMatchObject({
+      items: [],
+      overdue: { count: 0, toPay: "0.00" },
+      balance: [{ date: today(), balance: "40.00" }],
+    });
+  });
+
   test("requires confirmation to close with pending items and reopens with an audit reason", async () => {
     const workspaceId = await createWorkspace("500.00", "Fechamento de mês");
     const currentMonth = competenceNow();
