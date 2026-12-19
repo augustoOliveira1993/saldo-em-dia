@@ -287,3 +287,12 @@ Criar a primeira conta pela tela de login e concluir o onboarding; antes de prod
 - “De onde sai cada conta” ficou fora, pois a API não expõe o total por origem.
 - As verificações rodaram em uma cópia isolada do projeto, para não interferir na API e na base em uso. Testes funcionais em PostgreSQL temporário (porta 5439, parado ao final); E2E em SQLite temporário.
 - Verificações: typecheck e lint de API e web; lint dos E2E; `pnpm check:boundaries`; `pnpm --filter @saldo/api test:unit` (8 testes, 3 novos); `pnpm --filter @saldo/api test:functional` (11 testes, 1 novo); `contract:generate` e `contract:check`; Playwright (26 testes, 3 novos, com 320 e 390 px); build da API e da web; `git diff --check`.
+
+## Contas e Receitas por urgência — 2026-12-19
+
+- As telas mostram o total em aberto, o atraso e o quanto já foi pago ou recebido; a lista vem agrupada por urgência, com filtros, busca sem acento e uma ação por linha. O detalhe reúne edição, cancelamento, movimentações e estorno.
+- Adicionei `GET /v1/workspaces/:workspaceId/months/:month/ledger` (ADR 0012) e atualizei `apps/api/openapi.json`. A lista deixa de parar em 50 lançamentos.
+- Corrigi a perda de foco ao fechar janelas abertas por outro botão. Leitores e meses fechados não veem mais os botões de alteração nessas telas.
+- O resumo por pessoa em Receitas ficou fora, pois a API não expõe o total de contas por origem.
+- As verificações rodaram em uma cópia isolada, com PostgreSQL e SQLite temporários.
+- Verificações: typecheck e lint de API e web; lint dos E2E; `pnpm check:boundaries`; `pnpm --filter @saldo/api test:unit` (9 testes, 1 novo); `pnpm --filter @saldo/api test:functional` (12 testes, 1 novo); `contract:generate` e `contract:check`; Playwright (29 testes, 3 novos, com 320 e 390 px); build da web; `git diff --check`.
