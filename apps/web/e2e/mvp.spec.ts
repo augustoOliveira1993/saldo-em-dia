@@ -40,7 +40,7 @@ test("demo dashboard presents the monthly balance and main sections", async ({ p
   await expect(page.getByRole("navigation", { name: "Navegação principal" })).toContainText(
     "Contas",
   );
-  await expect(page.getByText("Saldo projetado")).toBeVisible();
+  await expect(page.getByText(/^Previsto em /)).toBeVisible();
 });
 
 test("annual analysis shows cashflow, balances, monthly detail and recurring increases", async ({

@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@saldo/api-client";
-import type { ConsolidatedSummary, MonthSummary } from "@saldo/contracts";
+import type { ConsolidatedSummary, MonthForecast, MonthSummary } from "@saldo/contracts";
 import { useWorkspaceContext } from "@/providers/app-providers";
 
 export function useMonthSummary() {
@@ -12,6 +12,18 @@ export function useMonthSummary() {
     queryFn: () =>
       apiRequest<MonthSummary>(
         "/v1/workspaces/" + workspaceId + "/months/" + month + "/summary",
+      ),
+    enabled: monthReady,
+  });
+}
+
+export function useMonthForecast() {
+  const { workspaceId, month, monthReady } = useWorkspaceContext();
+  return useQuery({
+    queryKey: ["workspace", workspaceId, "forecast", month],
+    queryFn: () =>
+      apiRequest<MonthForecast>(
+        "/v1/workspaces/" + workspaceId + "/months/" + month + "/forecast",
       ),
     enabled: monthReady,
   });

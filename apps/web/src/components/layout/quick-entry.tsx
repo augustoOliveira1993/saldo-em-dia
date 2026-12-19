@@ -9,7 +9,13 @@ import { Dialog } from "@/components/ui/dialog";
 import { useWorkspaceContext } from "@/providers/app-providers";
 import { competenceLabel } from "@/lib/utils";
 
-export function QuickEntry({ workspaceName }: { workspaceName: string }) {
+export function QuickEntry({
+  workspaceName,
+  variant,
+}: {
+  workspaceName: string;
+  variant: "bar" | "button";
+}) {
   const { month } = useWorkspaceContext();
   const [choosing, setChoosing] = useState(false);
   const [kind, setKind] = useState<OccurrenceKind | null>(null);
@@ -45,14 +51,21 @@ export function QuickEntry({ workspaceName }: { workspaceName: string }) {
         title="Novo lançamento"
         description={`Em ${workspaceName}, na competência de ${competenceLabel(month)}.`}
         trigger={
-          <button
-            ref={triggerRef}
-            type="button"
-            aria-label="Novo lançamento"
-            className="mx-1.5 flex size-[52px] shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-          >
-            <Plus className="size-6" aria-hidden="true" />
-          </button>
+          variant === "button" ? (
+            <Button ref={triggerRef} type="button" size="lg">
+              <Plus className="size-4" aria-hidden="true" />
+              Novo lançamento
+            </Button>
+          ) : (
+            <button
+              ref={triggerRef}
+              type="button"
+              aria-label="Novo lançamento"
+              className="mx-1.5 flex size-[52px] shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
+              <Plus className="size-6" aria-hidden="true" />
+            </button>
+          )
         }
       >
         <div className="grid gap-2">

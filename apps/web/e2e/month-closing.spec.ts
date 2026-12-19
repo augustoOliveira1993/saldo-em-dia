@@ -59,7 +59,7 @@ test("a month with open entries is closed, survives a reload and is reopened", a
   });
 
   await page.goto(`/${workspaceId}/dashboard?month=${currentMonth}`);
-  await page.getByRole("link", { name: "Revisar fechamento mensal" }).click();
+  await page.getByRole("link", { name: "Conferir e fechar o mês" }).click();
   await expect(page.getByRole("heading", { name: "Fechamento do mês", level: 1 })).toBeVisible();
   await expect(page.getByText("1 lançamento em aberto, contando")).toBeVisible();
   await expect(page.getByRole("listitem").filter({ hasText: "A pagar" }).last()).toContainText(

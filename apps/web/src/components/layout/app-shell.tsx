@@ -199,7 +199,7 @@ export function AppShell({
           className="sticky bottom-0 z-30 flex items-center border-t bg-card px-2 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1 lg:hidden"
         >
           <MobileShortcuts {...menuProps} position="start" />
-          {canCreate ? <QuickEntry workspaceName={activeWorkspace.name} /> : null}
+          {canCreate ? <QuickEntry workspaceName={activeWorkspace.name} variant="bar" /> : null}
           <MobileShortcuts {...menuProps} position="end" />
           <Dialog
             open={menuOpen}
