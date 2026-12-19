@@ -2,17 +2,15 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@saldo/api-client";
-import type { MovementList } from "@saldo/contracts";
+import type { MonthCashFlow } from "@saldo/contracts";
 import { useWorkspaceContext } from "@/providers/app-providers";
 
-export function useMovements() {
+export function useMonthCashFlow() {
   const { workspaceId, month, monthReady } = useWorkspaceContext();
   return useQuery({
-    queryKey: ["workspace", workspaceId, "movements", month],
+    queryKey: ["workspace", workspaceId, "cash-flow", month],
     queryFn: () =>
-      apiRequest<MovementList>(
-        "/v1/workspaces/" + workspaceId + "/movements?month=" + encodeURIComponent(month),
-      ),
+      apiRequest<MonthCashFlow>("/v1/workspaces/" + workspaceId + "/months/" + month + "/cash-flow"),
     enabled: monthReady,
   });
 }
