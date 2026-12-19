@@ -4,6 +4,7 @@ import type {
   HistoricalImportRequest,
   HistoricalImportResult,
   MonthForecast,
+  MonthFunding,
   MonthLedger,
   MonthSummary,
   AnnualOverview,
@@ -45,6 +46,7 @@ export interface FinanceRepository {
   ): Promise<{ id: string; name: string }>;
   getSummary(workspaceId: string, competence: string): Promise<MonthSummary>;
   getMonthForecast(workspaceId: string, competence: string): Promise<MonthForecast>;
+  getMonthFunding(workspaceId: string, competence: string): Promise<MonthFunding>;
   getMonthLedger(
     workspaceId: string,
     competence: string,

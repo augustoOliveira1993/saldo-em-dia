@@ -103,6 +103,12 @@ export class FinanceService {
     );
   }
 
+  monthFunding(workspaceId: string, competence: string) {
+    return this.validateCompetence(competence).then(() =>
+      this.repository.getMonthFunding(workspaceId, competence),
+    );
+  }
+
   monthLedger(workspaceId: string, competence: string, kind: "INCOME" | "EXPENSE") {
     return this.validateCompetence(competence).then(() =>
       this.repository.getMonthLedger(workspaceId, competence, kind),

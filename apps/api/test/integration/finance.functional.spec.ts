@@ -871,6 +871,74 @@ describe("finance API with PostgreSQL", () => {
     expect(withoutKind.status).toBe(400);
   });
 
+  test("sums planned bills by funding source", async () => {
+    const workspaceId = await createWorkspace("0.00", "Contas por origem");
+    const month = competenceNow();
+    const income = await request("POST", `/workspaces/${workspaceId}/income-sources`, {
+      name: "Salário A",
+      amount: "1000.00",
+      expectedDay: 5,
+      competence: month,
+    });
+    expect(income.status).toBe(201);
+    const sources = await request("GET", `/workspaces/${workspaceId}/income-sources`);
+    const sourceId = String((sources.body.items as { id: string }[])[0]!.id);
+    const createExpense = async (amount: string, competence: string, funding: object) => {
+      const created = await request("POST", `/workspaces/${workspaceId}/occurrences`, {
+        kind: "EXPENSE",
+        description: `Conta ${amount}`,
+        amount,
+        expectedDate: `${competence}-10`,
+        competence,
+        ...funding,
+      });
+      expect(created.status).toBe(201);
+      return created.body;
+    };
+    const salary = { fundingType: "INCOME_SOURCE", fundingSourceId: sourceId };
+    await createExpense("300.00", month, salary);
+    await createExpense("900.00", month, salary);
+    await createExpense("50.00", month, { fundingType: "SHARED" });
+    await createExpense("20.00", month, {});
+    const cancelled = await createExpense("70.00", month, salary);
+    await request(
+      "POST",
+      `/workspaces/${workspaceId}/occurrences/${String(cancelled.id)}/cancellation`,
+      { version: cancelled.version },
+    );
+    const settled = await request(
+      "POST",
+      `/workspaces/${workspaceId}/occurrences/${String(income.body.id)}/settlements`,
+      { amount: "400.00", settledOn: today() },
+      { "idempotency-key": "functional-funding-key-1" },
+    );
+    expect(settled.status).toBe(201);
+
+    const funding = await request("GET", `/workspaces/${workspaceId}/months/${month}/funding`);
+    expect(funding.status).toBe(200);
+    expect(funding.body).toMatchObject({
+      sources: [
+        {
+          id: sourceId,
+          name: "Salário A",
+          income: { expected: "1000.00", received: "400.00", status: "PARTIAL" },
+          bills: { count: 2, incomplete: 0, total: "1200.00" },
+          remaining: "-200.00",
+        },
+      ],
+      shared: { count: 1, total: "50.00" },
+      unspecified: { count: 1, total: "20.00" },
+    });
+
+    // Sem receita da fonte no mês, não há sobra para calcular.
+    const nextMonth = shiftCompetence(month, 1);
+    await createExpense("80.00", nextMonth, salary);
+    const next = await request("GET", `/workspaces/${workspaceId}/months/${nextMonth}/funding`);
+    expect(next.body.sources).toMatchObject([
+      { name: "Salário A", income: null, bills: { count: 1, total: "80.00" }, remaining: null },
+    ]);
+  });
+
   test("requires confirmation to close with pending items and reopens with an audit reason", async () => {
     const workspaceId = await createWorkspace("500.00", "Fechamento de mês");
     const currentMonth = competenceNow();

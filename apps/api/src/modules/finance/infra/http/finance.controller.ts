@@ -109,6 +109,14 @@ export class FinanceController {
     return this.finance.monthLedger(workspaceId, month, query.kind);
   }
 
+  @Get("months/:month/funding")
+  @ApiOkResponse({
+    description: "Contas previstas do mês somadas por origem do dinheiro e a sobra de cada fonte.",
+  })
+  funding(@Param("workspaceId") workspaceId: string, @Param("month") month: string) {
+    return this.finance.monthFunding(workspaceId, month);
+  }
+
   @Get("months/:month/forecast")
   @ApiOkResponse({
     description: "Lançamentos em aberto, atrasos e saldo previsto por data até o fim do mês.",

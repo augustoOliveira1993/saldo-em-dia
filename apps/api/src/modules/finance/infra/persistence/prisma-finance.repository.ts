@@ -14,6 +14,7 @@ import type {
   HistoricalImportResult,
   MovementList,
   MonthForecast,
+  MonthFunding,
   MonthLedger,
   MonthSummary,
   IncomeSource as IncomeSourceContract,
@@ -51,6 +52,7 @@ import {
 import { lowestBalance, projectBalance } from "../../domain/forecast.js";
 import {
   isOverdue,
+  occurrenceStatus,
   occurrenceUrgency,
   residualCentsFor,
   serializeOccurrence,
@@ -241,6 +243,73 @@ export class PrismaFinanceRepository implements FinanceRepository {
       },
       balance: points.map(serializePoint),
       lowestBalance: lowest ? serializePoint(lowest) : null,
+    };
+  }
+
+  async getMonthFunding(workspaceId: string, competence: string): Promise<MonthFunding> {
+    const rows = await this.prisma.monthlyOccurrence.findMany({
+      where: { workspaceId, competence, cancelledAt: null },
+      include: { movements: true, fundingSource: { select: { name: true } } },
+      orderBy: [{ expectedDate: "asc" }, { id: "asc" }],
+    });
+
+    type Bills = { count: number; incomplete: number; cents: bigint };
+    const noBills = (): Bills => ({ count: 0, incomplete: 0, cents: 0n });
+    const shared = noBills();
+    const unspecified = noBills();
+    const sources = new Map<
+      string,
+      { name: string; income: OccurrenceWithMovements | null; bills: Bills }
+    >();
+    // As receitas vêm primeiro para a fonte aparecer com o nome que tinha neste mês.
+    for (const row of rows as OccurrenceWithMovements[]) {
+      if (row.kind !== OccurrenceKind.INCOME || !row.incomeSourceId) continue;
+      sources.set(row.incomeSourceId, { name: row.description, income: row, bills: noBills() });
+    }
+    for (const row of rows as OccurrenceWithMovements[]) {
+      if (row.kind !== OccurrenceKind.EXPENSE) continue;
+      let bills = row.fundingType === ExpenseFundingType.SHARED ? shared : unspecified;
+      if (row.fundingType === ExpenseFundingType.INCOME_SOURCE && row.fundingSourceId) {
+        const source = sources.get(row.fundingSourceId) ?? {
+          name: row.fundingSource?.name ?? "Fonte de renda",
+          income: null,
+          bills: noBills(),
+        };
+        sources.set(row.fundingSourceId, source);
+        bills = source.bills;
+      }
+      bills.count += 1;
+      if (row.expectedCents === null) bills.incomplete += 1;
+      else bills.cents += row.expectedCents;
+    }
+
+    const serializeBills = ({ count, incomplete, cents }: Bills) => ({
+      count,
+      incomplete,
+      total: centsToMoney(cents),
+    });
+    return {
+      workspaceId,
+      competence,
+      sources: [...sources].map(([id, { name, income, bills }]) => {
+        const expected = income?.expectedCents ?? null;
+        return {
+          id,
+          name,
+          income:
+            income && expected !== null
+              ? {
+                  expected: centsToMoney(expected),
+                  received: centsToMoney(settledCentsFor(income)),
+                  status: occurrenceStatus(income),
+                }
+              : null,
+          bills: serializeBills(bills),
+          remaining: expected === null ? null : centsToMoney(expected - bills.cents),
+        };
+      }),
+      shared: serializeBills(shared),
+      unspecified: serializeBills(unspecified),
     };
   }
 

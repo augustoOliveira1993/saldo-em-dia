@@ -162,6 +162,42 @@
         ]
       }
     },
+    "/api/v1/workspaces/{workspaceId}/months/{month}/funding": {
+      "get": {
+        "operationId": "FinanceController_funding",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contas previstas do mês somadas por origem do dinheiro e a sobra de cada fonte."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "financial workspace"
+        ]
+      }
+    },
     "/api/v1/workspaces/{workspaceId}/months/{month}/forecast": {
       "get": {
         "operationId": "FinanceController_forecast",

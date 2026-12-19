@@ -261,6 +261,33 @@ export const monthLedgerSchema = z.object({
   earlierOverdue: z.object({ count: z.number().int().nonnegative(), total: moneySchema }),
 });
 
+const fundedBillsSchema = z.object({
+  count: z.number().int().nonnegative(),
+  /** Contas sem valor definido, que ficam fora de `total`. */
+  incomplete: z.number().int().nonnegative(),
+  total: moneySchema,
+});
+
+export const monthFundingSchema = z.object({
+  workspaceId: z.string(),
+  competence: competenceSchema,
+  sources: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      /** Nulo quando a fonte não tem receita com valor neste mês. */
+      income: z
+        .object({ expected: moneySchema, received: moneySchema, status: occurrenceStatusSchema })
+        .nullable(),
+      bills: fundedBillsSchema,
+      /** Receita prevista menos contas previstas; nulo sem receita. */
+      remaining: moneySchema.nullable(),
+    }),
+  ),
+  shared: fundedBillsSchema,
+  unspecified: fundedBillsSchema,
+});
+
 export const movementListSchema = z.object({
   items: z.array(movementSchema),
   pageInfo: pageInfoSchema,
@@ -297,5 +324,6 @@ export type HistoricalImportResult = z.infer<typeof historicalImportResultSchema
 export type OccurrenceList = z.infer<typeof occurrenceListSchema>;
 export type OccurrenceUrgency = z.infer<typeof occurrenceUrgencySchema>;
 export type MonthLedger = z.infer<typeof monthLedgerSchema>;
+export type MonthFunding = z.infer<typeof monthFundingSchema>;
 export type MovementList = z.infer<typeof movementListSchema>;
 export type ApiProblem = z.infer<typeof apiProblemSchema>;
