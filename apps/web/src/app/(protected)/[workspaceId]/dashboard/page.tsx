@@ -5,6 +5,7 @@ import { LockKeyhole } from "lucide-react";
 import type { MonthSummary } from "@saldo/contracts";
 import { BalanceEquation } from "@/components/dashboard/balance-equation";
 import { BalanceForecastCard } from "@/components/dashboard/balance-forecast-card";
+import { FundingCard } from "@/components/dashboard/funding-card";
 import { MonthAgenda } from "@/components/dashboard/month-agenda";
 import { PageHeader } from "@/components/layout/page-header";
 import { QuickEntry } from "@/components/layout/quick-entry";
@@ -12,7 +13,7 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { useMonthForecast, useMonthSummary } from "@/features/dashboard/hooks";
+import { useMonthForecast, useMonthFunding, useMonthSummary } from "@/features/dashboard/hooks";
 import { useSession } from "@/features/workspaces/hooks";
 import { useWorkspaceContext } from "@/providers/app-providers";
 import { competenceLabel, formatMoney } from "@/lib/utils";
@@ -23,6 +24,7 @@ export default function DashboardPage() {
   const session = useSession();
   const summary = useMonthSummary();
   const forecast = useMonthForecast();
+  const funding = useMonthFunding();
   const workspace = session.data?.workspaces.find((item) => item.id === workspaceId);
   const canWrite =
     workspace !== undefined &&
@@ -44,7 +46,7 @@ export default function DashboardPage() {
           ) : null
         }
       />
-      {summary.isError || forecast.isError ? (
+      {summary.isError || forecast.isError || funding.isError ? (
         <Alert
           variant="destructive"
           className="mb-4 flex flex-wrap items-center justify-between gap-3"
@@ -56,6 +58,7 @@ export default function DashboardPage() {
             onClick={() => {
               if (summary.isError) void summary.refetch();
               if (forecast.isError) void forecast.refetch();
+              if (funding.isError) void funding.refetch();
             }}
           >
             Tentar novamente
@@ -75,6 +78,7 @@ export default function DashboardPage() {
         ) : null}
         <div className="grid min-w-0 items-start gap-4 md:grid-cols-2 xl:grid-cols-1">
           {forecast.data ? <BalanceForecastCard forecast={forecast.data} /> : null}
+          {funding.data ? <FundingCard funding={funding.data} /> : null}
           {summary.data ? <MonthPlan summary={summary.data} /> : null}
         </div>
       </div>

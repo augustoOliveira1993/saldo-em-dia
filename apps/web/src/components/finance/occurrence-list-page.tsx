@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import type { MonthLedger, OccurrenceKind } from "@saldo/contracts";
 import { CreateOccurrenceDialog } from "@/components/finance/create-occurrence-dialog";
+import { IncomeSourceCards } from "@/components/finance/income-source-cards";
 import { OccurrenceLedger } from "@/components/finance/occurrence-ledger";
 import { PageHeader } from "@/components/layout/page-header";
 import { Alert } from "@/components/ui/alert";
@@ -92,6 +93,7 @@ export function OccurrenceListPage({ kind }: { kind: OccurrenceKind }) {
                 </Link>
               </Alert>
             ) : null}
+            {isIncome ? <IncomeSourceCards /> : null}
             <OccurrenceLedger key={`${workspaceId}-${month}`} ledger={ledger} canWrite={canWrite} />
           </>
         ) : query.isPending ? (
