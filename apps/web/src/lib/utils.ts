@@ -15,7 +15,11 @@ export function formatMoney(value: string | null | undefined): string {
 }
 
 export function moneyInputToDecimal(value: string, allowNegative = false): string {
-  const normalized = value.trim().replace(/\s/g, "");
+  const typed = value.trim().replace(/\s/g, "");
+  // "1.850,00" e "1.850": pontos a cada três dígitos são separadores de milhar.
+  const normalized = /^-?\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(typed)
+    ? typed.replace(/\./g, "")
+    : typed;
   const sign = allowNegative ? "-?" : "";
   if (new RegExp(`^${sign}\\d{1,12}(,\\d{1,2})?$`).test(normalized)) {
     return normalized.replace(",", ".").includes(".")
@@ -25,7 +29,7 @@ export function moneyInputToDecimal(value: string, allowNegative = false): strin
   if (new RegExp(`^${sign}\\d{1,12}(\\.\\d{1,2})?$`).test(normalized)) {
     return normalized.includes(".") ? normalized : normalized + ".00";
   }
-  throw new Error("Use um valor sem separador de milhar e com até duas casas decimais.");
+  throw new Error("Informe um valor com até duas casas decimais, por exemplo 1.850,00.");
 }
 
 export function currentCompetence(): string {
@@ -47,6 +51,12 @@ export function competenceLabel(value: string): string {
     year: "numeric",
     timeZone: "UTC",
   }).format(new Date(Date.UTC(year, month - 1, 1)));
+}
+
+/** Último dia do mês, no formato AAAA-MM-DD. */
+export function competenceEnd(competence: string): string {
+  const [year, month] = competence.split("-").map(Number);
+  return new Date(Date.UTC(year!, month!, 0)).toISOString().slice(0, 10);
 }
 
 export function formatDate(value: string): string {

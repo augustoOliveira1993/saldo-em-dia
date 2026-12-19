@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@saldo/api-client";
-import type { ExpenseRule, IncomeSource } from "@saldo/contracts";
+import type { ExpenseRule, IncomeSource, RecurrenceTotals } from "@saldo/contracts";
 import { useWorkspaceContext } from "@/providers/app-providers";
 
 export function useRules() {
@@ -17,6 +17,16 @@ export function useRules() {
       ]);
       return { incomes: incomeResponse.items, expenses: expenseResponse.items };
     },
+    enabled: monthReady,
+  });
+}
+
+export function useRecurrenceTotals() {
+  const { workspaceId, monthReady } = useWorkspaceContext();
+  return useQuery({
+    queryKey: ["workspace", workspaceId, "recurrence-totals"],
+    queryFn: () =>
+      apiRequest<RecurrenceTotals>("/v1/workspaces/" + workspaceId + "/recurrence-totals"),
     enabled: monthReady,
   });
 }

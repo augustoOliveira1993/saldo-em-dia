@@ -1,30 +1,28 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Archive, ArrowLeft, PlayCircle, Save } from "lucide-react";
+import { Archive, PlayCircle, Save } from "lucide-react";
 import type { ExpenseRule, IncomeSource } from "@saldo/contracts";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { ExpenseFundingSelect } from "@/components/finance/expense-funding-select";
 import { Input } from "@/components/ui/input";
-import { Tooltip } from "@/components/ui/tooltip";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useUpdateExpenseRule, useUpdateIncomeSource } from "@/features/recurrences/hooks";
 import { financeMutationErrorMessage } from "@/lib/finance/mutation-error";
-import { competenceLabel, currentCompetence, moneyInputToDecimal } from "@/lib/utils";
+import {
+  cn,
+  competenceLabel,
+  currentCompetence,
+  formatMoney,
+  moneyInputToDecimal,
+} from "@/lib/utils";
 import { useWorkspaceContext } from "@/providers/app-providers";
 
 export type RecurrenceRuleKind = "INCOME" | "EXPENSE";
 export type RecurrenceEditorMode = "edit" | "deactivate" | "reactivate";
 
-export function nextCompetence(value: string): string {
+function nextCompetence(value: string): string {
   const [yearPart, monthPart] = value.split("-");
   const year = Number(yearPart ?? "0");
   const month = Number(monthPart ?? "0");
@@ -58,37 +56,31 @@ export function RecurrenceRuleEditor({
   kind,
   rule,
   mode,
-  open,
   incomeSources,
-  onOpenChange,
+  onClose,
 }: {
   kind: RecurrenceRuleKind;
-  rule: IncomeSource | ExpenseRule | null;
+  rule: IncomeSource | ExpenseRule;
   mode: RecurrenceEditorMode;
-  open: boolean;
   incomeSources: IncomeSource[];
-  onOpenChange: (open: boolean) => void;
+  onClose: () => void;
 }) {
   const { month } = useWorkspaceContext();
-  const incomeMutation = useUpdateIncomeSource(rule?.id ?? "");
-  const expenseMutation = useUpdateExpenseRule(rule?.id ?? "");
+  const incomeMutation = useUpdateIncomeSource(rule.id);
+  const expenseMutation = useUpdateExpenseRule(rule.id);
   const baseCompetence = maxCompetence(month, currentCompetence());
-  const [name, setName] = useState(rule?.name ?? "");
-  const [category, setCategory] = useState(rule?.category ?? "");
-  const [amount, setAmount] = useState(rule?.amount.replace(".", ",") ?? "");
+  const [name, setName] = useState(rule.name);
+  const [category, setCategory] = useState(rule.category);
+  const [amount, setAmount] = useState(rule.amount.replace(".", ","));
   const [day, setDay] = useState(
-    String(
-      rule && kind === "INCOME"
-        ? (rule as IncomeSource).expectedDay
-        : ((rule as ExpenseRule | null)?.dueDay ?? 5),
-    ),
+    String(kind === "INCOME" ? (rule as IncomeSource).expectedDay : (rule as ExpenseRule).dueDay),
   );
   const [effectiveFrom, setEffectiveFrom] = useState(baseCompetence);
   const sourceIds = new Set(
     incomeSources.filter((source) => source.active).map((source) => source.id),
   );
   const [fundingChoice, setFundingChoice] = useState(() =>
-    kind === "EXPENSE" && rule ? currentFundingChoice(rule as ExpenseRule, sourceIds) : "SHARED",
+    kind === "EXPENSE" ? currentFundingChoice(rule as ExpenseRule, sourceIds) : "SHARED",
   );
   const [error, setError] = useState<string | null>(null);
   const isEditing = mode === "edit";
@@ -96,7 +88,7 @@ export function RecurrenceRuleEditor({
   const mutationPending = incomeMutation.isPending || expenseMutation.isPending;
   const amountValue = normalizedMoney(amount);
   const hasChanges = (() => {
-    if (!rule || !isEditing) return true;
+    if (!isEditing) return true;
     if (kind === "INCOME") {
       const source = rule as IncomeSource;
       return (
@@ -119,7 +111,6 @@ export function RecurrenceRuleEditor({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!rule) return;
     setError(null);
     try {
       if (kind === "INCOME") {
@@ -169,7 +160,7 @@ export function RecurrenceRuleEditor({
           });
         }
       }
-      onOpenChange(false);
+      onClose();
     } catch (cause) {
       setError(financeMutationErrorMessage(cause));
     }
@@ -179,21 +170,21 @@ export function RecurrenceRuleEditor({
     ? "Editar recorrência"
     : isDeactivating
       ? "Remover recorrência?"
-      : "Reativar regra recorrente?";
+      : "Reativar recorrência?";
   const actionVerb = isEditing
     ? "Salvar alteração"
     : isDeactivating
       ? "Remover recorrência"
-      : "Confirmar reativação";
+      : "Reativar recorrência";
 
   return (
     <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
       title={actionTitle}
-      {...(rule
-        ? { description: `${rule.name} · a partir de ${competenceLabel(effectiveFrom)}` }
-        : {})}
+      description={`${rule.name} · ${formatMoney(rule.amount)} por mês`}
     >
       <form className="space-y-4" onSubmit={(event) => void submit(event)}>
         {error ? <Alert variant="destructive">{error}</Alert> : null}
@@ -209,17 +200,7 @@ export function RecurrenceRuleEditor({
                 onChange={(event) => setName(event.target.value)}
               />
             </label>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block space-y-1.5 text-sm font-medium">
-                Categoria
-                <Input
-                  name="category"
-                  required
-                  maxLength={40}
-                  value={category}
-                  onChange={(event) => setCategory(event.target.value)}
-                />
-              </label>
+            <div className="grid grid-cols-2 items-start gap-4">
               <label className="block space-y-1.5 text-sm font-medium">
                 Valor mensal
                 <Input
@@ -230,94 +211,108 @@ export function RecurrenceRuleEditor({
                   onChange={(event) => setAmount(event.target.value)}
                 />
               </label>
+              <label className="block space-y-1.5 text-sm font-medium">
+                Dia esperado
+                <Input
+                  name="day"
+                  type="number"
+                  min={1}
+                  max={31}
+                  required
+                  value={day}
+                  onChange={(event) => setDay(event.target.value)}
+                />
+              </label>
             </div>
+            <label className="block space-y-1.5 text-sm font-medium">
+              Categoria
+              <Input
+                name="category"
+                required
+                maxLength={40}
+                value={category}
+                onChange={(event) => setCategory(event.target.value)}
+              />
+            </label>
             {kind === "EXPENSE" ? (
               <ExpenseFundingSelect
                 value={fundingChoice}
                 sources={incomeSources.filter((source) => source.active)}
                 onValueChange={setFundingChoice}
                 keepCurrentLabel={
-                  rule && (rule as ExpenseRule).fundingSourceName
+                  (rule as ExpenseRule).fundingSourceName
                     ? `Manter origem atual · ${(rule as ExpenseRule).fundingSourceName}`
                     : "Manter origem atual"
                 }
                 allowUnspecified
               />
             ) : null}
-            <label className="block space-y-1.5 text-sm font-medium">
-              Dia esperado
-              <Input
-                name="day"
-                type="number"
-                min={1}
-                max={31}
-                required
-                value={day}
-                onChange={(event) => setDay(event.target.value)}
-              />
-            </label>
           </>
         ) : (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm leading-6">
             {isDeactivating
-              ? "A regra será arquivada e deixará de gerar novos lançamentos a partir da competência escolhida. Lançamentos já gerados continuam nas telas Contas ou Receitas; para removê-los do planejamento, cancele cada um nessa tela."
-              : "A regra voltará a gerar lançamentos a partir da competência escolhida. O histórico anterior será mantido."}
+              ? `A regra para de gerar lançamentos a partir de ${competenceLabel(effectiveFrom)} e vai para Removidas, de onde pode ser reativada.`
+              : "A regra volta a gerar lançamentos. O histórico anterior é mantido."}
           </p>
         )}
-        <label className="block space-y-1.5 text-sm font-medium">
-          Aplicar a partir de
-          <Select value={effectiveFrom} onValueChange={setEffectiveFrom}>
-            <SelectTrigger aria-label="Competência efetiva" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={baseCompetence}>{competenceLabel(baseCompetence)}</SelectItem>
-              <SelectItem value={nextCompetence(baseCompetence)}>
-                {competenceLabel(nextCompetence(baseCompetence))}
-              </SelectItem>
-            </SelectContent>
-          </Select>
-        </label>
+        <fieldset className="space-y-2">
+          <legend className="mb-2 text-sm font-medium">Aplicar a partir de</legend>
+          {[baseCompetence, nextCompetence(baseCompetence)].map((competence) => (
+            <label
+              key={competence}
+              className={cn(
+                "flex min-h-11 cursor-pointer items-center gap-3 rounded-md border px-3.5 py-2 text-sm",
+                effectiveFrom === competence && "border-primary/30 bg-accent",
+              )}
+            >
+              <input
+                type="radio"
+                name="effectiveFrom"
+                value={competence}
+                checked={effectiveFrom === competence}
+                onChange={() => setEffectiveFrom(competence)}
+                className="size-4 shrink-0 accent-primary"
+              />
+              <span className="font-medium first-letter:uppercase">
+                {competenceLabel(competence)}
+              </span>
+            </label>
+          ))}
+        </fieldset>
         {isEditing ? (
           <Alert>
-            A regra e as ocorrências abertas a partir desta competência serão atualizadas. Itens
-            liquidados e competências fechadas permanecem intactos.
+            {amountValue !== null && amountValue !== rule.amount ? (
+              <strong className="block">
+                De {formatMoney(rule.amount)} para {formatMoney(amountValue)} por mês.
+              </strong>
+            ) : null}
+            O que está em aberto a partir de {competenceLabel(effectiveFrom)} também muda.
+            Lançamentos já pagos e meses fechados ficam como estão.
+          </Alert>
+        ) : isDeactivating ? (
+          <Alert>
+            Lançamentos que já existem continuam no mês. Para tirá-los da previsão, cancele cada um
+            em Contas ou Receitas.
           </Alert>
         ) : null}
         <div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
-          <Tooltip content="Feche esta janela sem aplicar a alteração.">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              <ArrowLeft className="size-3.5" aria-hidden="true" />
-              Voltar
-            </Button>
-          </Tooltip>
-          <Tooltip
-            content={
-              isEditing
-                ? "Aplique a revisão e atualize as ocorrências abertas a partir da competência escolhida."
-                : isDeactivating
-                  ? "Arquive a recorrência. Cancele separadamente os lançamentos já criados que não devam permanecer no planejamento."
-                  : "Confirme a reativação para gerar lançamentos nas próximas competências."
-            }
+          <Button type="button" variant="outline" onClick={onClose}>
+            Voltar
+          </Button>
+          <Button
+            type="submit"
+            variant={isDeactivating ? "destructive" : "default"}
+            disabled={mutationPending || (isEditing && !hasChanges)}
           >
-            <Button
-              type="submit"
-              variant={isDeactivating ? "destructive" : "default"}
-              className={
-                mode === "reactivate" ? "bg-emerald-700 text-white hover:bg-emerald-800" : undefined
-              }
-              disabled={mutationPending || !rule || (isEditing && !hasChanges)}
-            >
-              {isEditing ? (
-                <Save className="size-3.5" aria-hidden="true" />
-              ) : isDeactivating ? (
-                <Archive className="size-3.5" aria-hidden="true" />
-              ) : (
-                <PlayCircle className="size-3.5" aria-hidden="true" />
-              )}
-              {mutationPending ? "Salvando…" : actionVerb}
-            </Button>
-          </Tooltip>
+            {isEditing ? (
+              <Save className="size-4" aria-hidden="true" />
+            ) : isDeactivating ? (
+              <Archive className="size-4" aria-hidden="true" />
+            ) : (
+              <PlayCircle className="size-4" aria-hidden="true" />
+            )}
+            {mutationPending ? "Salvando…" : actionVerb}
+          </Button>
         </div>
       </form>
     </Dialog>

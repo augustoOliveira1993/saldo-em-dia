@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/layout/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { FilterTabs } from "@/components/ui/filter-tabs";
 import { Input } from "@/components/ui/input";
 import { expenseFundingLabel } from "@/lib/finance/expense-funding";
 import { cn, formatDate, formatMoney, relativeDay } from "@/lib/utils";
@@ -79,26 +80,12 @@ export function OccurrenceLedger({ ledger, canWrite }: { ledger: MonthLedger; ca
   return (
     <Card className="overflow-hidden">
       <div className="flex flex-col gap-3 border-b p-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
-        <div role="group" aria-label="Filtrar por situação" className="flex flex-wrap gap-1.5">
-          {filters.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              aria-pressed={filter === option.value}
-              onClick={() => setFilter(option.value)}
-              className={cn(
-                "min-h-11 rounded-md border px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                filter === option.value
-                  ? "border-primary/30 bg-accent text-primary"
-                  : "border-transparent text-muted-foreground hover:bg-muted",
-              )}
-            >
-              <span className="text-sm font-medium">
-                {option.label} <span className="font-normal">{option.count}</span>
-              </span>
-            </button>
-          ))}
-        </div>
+        <FilterTabs
+          label="Filtrar por situação"
+          options={filters}
+          value={filter}
+          onValueChange={setFilter}
+        />
         <label className="w-full lg:max-w-xs">
           <span className="sr-only">Buscar lançamento</span>
           <Input
